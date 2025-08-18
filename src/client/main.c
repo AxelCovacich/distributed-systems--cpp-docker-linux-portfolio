@@ -2,8 +2,11 @@
 #include "client.h"
 #include "client_context.h"
 #include "input_handler.h"
+#include "ipc_handler.h"
+#include "logger.h"
 #include "session_handler.h"
 #include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,37 +24,52 @@
  */
 
 int main(int argc, const char *argv[]) {
+    signal(SIGINT, signal_handler);
+    signal(SIGTERM, signal_handler);
+    signal(SIGQUIT, signal_handler);
     client_config config;
     if (!parse_arguments(argc, argv, &config)) {
         return 1;
     }
 
-    ClientContext context;
-    client_context_init(&context);
-    context.tcp_socket = setup_and_connect(config.host, config.port_tcp, "tcp");
-
-    if (context.tcp_socket == -1) {
-        fprintf(stderr, "Could not establish tcp connection.\n"); // NOLINT
+    if (logger_init(LOG_PATH) != 0) {
+        fprintf(stderr, "Logger initialization failed. Exiting.\n"); // NOLINT
         return 1;
     }
+    ClientContext context;
+    client_context_init(&context);
 
+    bool setup = setup_and_connect(&context, config, "tcp");
+    if (setup == false) {
+        logger_log("Main", ERROR, "Could not establish TCP connection.");
+        fprintf(stderr, "Could not establish tcp connection.\n"); // NOLINT
+        client_cleanup(&context);
+        return 1;
+    }
     printf("Connection successful to %s! TCP Socket FD is %d\n", argv[1], context.tcp_socket);
 
-    context.udp_socket = setup_and_connect(config.host, config.port_udp, "udp");
-    if (context.udp_socket == -1) {
+    bool udp_setup = setup_and_connect(&context, config, "udp");
+    if (udp_setup == false) {
+        logger_log("Main", ERROR, "Could not establish UDP connection.");
+        client_cleanup(&context);
         fprintf(stderr, "Could not establish udp connection.\n"); // NOLINT
         return 1;
     }
     printf("Connection successful to %s! UDP Socket FD is %d\n", argv[1], context.udp_socket);
 
-    if (start_communication(&context, tcp_recv, tcp_send) < 0) {
-
+    if (!ipc_init(&context)) {
+        logger_log("Main", ERROR, "IPC initialization failed.");
+        fprintf(stderr, "IPC initialization failed.\n"); // NOLINT
+        client_cleanup(&context);
+        return 1;
+    }
+    if (start_communication(&context, tcp_recv, tcp_send, fgets) < 0) {
+        logger_log("Main", ERROR, "Communication failed.");
         fprintf(stderr, "An error occurred during communication.\n"); // NOLINT
-        close(context.tcp_socket);
+        client_cleanup(&context);
         return 1;
     }
 
-    close(context.tcp_socket);
-    close(context.udp_socket);
+    client_cleanup(&context);
     return 0;
 }

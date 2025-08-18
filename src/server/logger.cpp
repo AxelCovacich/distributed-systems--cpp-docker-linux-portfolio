@@ -1,4 +1,6 @@
 #include "logger.hpp"
+#include <array>
+#include <ctime>
 #include <iostream>
 
 Logger::Logger(Storage &storage, const IClock &clock, std::ostream &errorStream)
@@ -10,14 +12,19 @@ Logger::Logger(Storage &storage, const IClock &clock, std::ostream &errorStream)
 void Logger::log(LogLevel level, const std::string &component, const std::string &message,
                  const std::optional<std::string> &clientId) noexcept {
 
-    std::time_t now = m_clock.now();
+    time_t now = m_clock.now();
+    tm *UTCTime = gmtime(&now);
+    std::array<char, DATE_BUFFER_SIZE> buffer{}; // Buffer for message
+    strftime(buffer.data(), buffer.size(), "%Y-%m-%d %H:%M:%S", UTCTime);
+    std::string date = std::string(buffer.data()) + " UTC";
+
     std::string level_str = levelToString(level);
 
-    // std::cout << "[" << now << "] [" << component << "] [" << level_str << "] " << message << '\n';
+    // std::cout << "[" << date << "] [" << component << "] [" << level_str << "] " << message << '\n';
 
     try {
         std::string level_str = levelToString(level);
-        m_storage.saveLogEntry(now, level_str, component, message, clientId);
+        m_storage.saveLogEntry(date, level_str, component, message, clientId);
 
     } catch (const std::exception &e) {
 

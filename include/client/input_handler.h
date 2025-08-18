@@ -18,6 +18,7 @@
 #include <stddef.h>
 
 #define MAX_PORT_NUMBER 65535
+#define DEFAULT_PORT "8888" // Default port
 #define BASE 10
 
 /**
@@ -74,8 +75,7 @@ json_build_result build_json_from_input(char *raw_input);
 typedef struct {
     const char *host;
     const char *port_tcp;
-    char port_udp[16];
-    const char *protocol;
+    const char *port_udp;
 } client_config;
 
 /**
@@ -114,5 +114,7 @@ json_build_result build_json_for_login(char *command);
  * @return A json_build_result struct containing the JSON string and a status code.
  */
 json_build_result build_json_for_single_command(char *command);
+
+bool config_arguments_ports(int argc, const char *argv[], client_config *out_config);
 
 #endif // INPUT_HANDLER_H

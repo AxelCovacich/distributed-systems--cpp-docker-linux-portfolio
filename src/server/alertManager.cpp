@@ -16,6 +16,7 @@ void AlertManager::processAlert(const std::string &alertMessage) {
 
     try {
         json alertData = json::parse(alertMessage);
+        alertData["category"] = "alert"; // Add the category field to the alert data
         // validate fields
         const std::string &type = alertData.at("type");
         const std::string &message = alertData.at("message");
@@ -33,9 +34,9 @@ void AlertManager::processAlert(const std::string &alertMessage) {
         m_udpHandler.broadcastMessage(alertData);
 
     } catch (const json::exception &e) {
-
+        cerr << "Error processing alert: " << e.what() << '\n';
         std::string errorLog = "Failed to process incoming alert. Reason: " + std::string(e.what());
         m_logger.log(LogLevel::ERROR, "AlertManager", errorLog);
     }
-    cout << "recieved alert Message: " << alertMessage << '\n';
+    // cout << "recieved alert Message: " << alertMessage << '\n';
 }
