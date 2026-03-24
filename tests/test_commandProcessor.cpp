@@ -4,6 +4,7 @@
 #include "inventory.hpp"
 #include "logger.hpp"
 #include "test_helper.hpp"
+#include "trafficReporter.hpp"
 #include "unity.h"
 #include <cstdio>
 #include <fstream>
@@ -32,13 +33,14 @@ void testProcessCommandStatusAsJSON() {
     Storage storage(":memory:");
 
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     std::string clientId = "warehouse-A";
-    SessionManager sessionManager(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
 
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage,
-                                                   sessionManager, dummyConfig);
+                                                   sessionManager, dummyConfig, trafficReporter);
 
     json response = json::parse(result.first);
 
@@ -53,13 +55,14 @@ void testProcessCommandEndAsJSON() {
     Storage storage(":memory:");
     Config dummyConfig = createDummyConfig();
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     std::string clientId = "warehouse-A";
-    SessionManager session(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
 
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("success", response["status"].get<std::string>().c_str());
@@ -71,16 +74,16 @@ void testProcessCommandUnknownAsJSON() {
     std::string json_request = "{\"command\": \"unknown\"}";
     json request_object = json::parse(json_request);
     Storage storage(":memory:");
+    Config dummyConfig = createDummyConfig();
 
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     std::string clientId = "warehouse-A";
-    Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
-
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("success", response["status"].get<std::string>().c_str());
@@ -95,16 +98,17 @@ void testProcessCommandUpdateStockAsJSON() {
     json request_object = json::parse(json_request);
     Storage storage(":memory:");
     storage.initializeSchema();
+    Config dummyConfig = createDummyConfig();
 
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     std::string clientId = "warehouse-A";
     storage.createUser(clientId, "pass123");
-    Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("success", response["status"].get<std::string>().c_str());
@@ -119,14 +123,14 @@ void testProcessCommandSrvrInMaintenance() {
     json request_object = json::parse(json_request);
 
     Storage storage(":memory:");
-
-    SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
-    Inventory inventory(storage, logger);
     Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    SystemClock clock;
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
     auto result = commandProcessor::processCommand(request_object, clientId, true, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
@@ -140,14 +144,15 @@ void testProcessCommandNoCommand() {
 
     std::string clientId = "warehouse-A";
     Storage storage(":memory:");
+    Config dummyConfig = createDummyConfig();
 
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
-    Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
@@ -160,18 +165,16 @@ void testProcessCommandNoPayloadForUpload() {
                                "\"water\", \"quantity\": 500}";
 
     json request_object = json::parse(json_request);
-
     std::string clientId = "warehouse-A";
-
     Storage storage(":memory:");
-
-    SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
-    Inventory inventory(storage, logger);
     Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    SystemClock clock;
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
@@ -187,14 +190,14 @@ void testProcessCommandNoQuantityForUpload() {
     json request_object = json::parse(json_request);
     std::string clientId = "warehouse-A";
     Storage storage(":memory:");
-
-    SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
-    Inventory inventory(storage, logger);
     Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    SystemClock clock;
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
@@ -210,14 +213,15 @@ void testProcessCommandNoItemForUpload() {
     json request_object = json::parse(json_request);
     std::string clientId = "warehouse-A";
     Storage storage(":memory:");
+    Config dummyConfig = createDummyConfig();
 
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
-    Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
@@ -232,14 +236,15 @@ void testProcessCommandNoCategoryForUpload() {
     json request_object = json::parse(json_request);
     std::string clientId = "warehouse-A";
     Storage storage(":memory:");
+    Config dummyConfig = createDummyConfig();
 
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
-    Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
@@ -258,13 +263,14 @@ void testProcessCommandUpdateStockInvalidQuantityType() {
     Storage storage(":memory:");
     storage.initializeSchema();
     storage.createUser(clientId, "pass123");
-    SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
-    Inventory inventory(storage, logger);
     Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    SystemClock clock;
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
@@ -284,12 +290,13 @@ void testProcessCommandUpdateStockNegativeQuantity() {
     storage.initializeSchema();
     storage.createUser(clientId, "pass123");
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
-    Inventory inventory(storage, logger);
     Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
@@ -304,12 +311,12 @@ void testProcessCommandgetInventory() {
     Storage storage(":memory:");
     storage.initializeSchema();
     storage.createUser(clientId, "pass123");
-
-    SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
-    Inventory inventory(storage, logger);
     Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    SystemClock clock;
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
 
     inventory.updateStock(clientId, "food", "meat", 100);
     inventory.updateStock(clientId, "medicine", "bandages", 250);
@@ -318,7 +325,7 @@ void testProcessCommandgetInventory() {
 
     json request_object = json::parse(request_str);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
 
     json response = json::parse(result.first);
 
@@ -340,17 +347,18 @@ void testProcessCommandgGetEmptyInventory() {
     std::string clientId = "warehouse-A";
     Storage storage(":memory:");
     storage.initializeSchema();
+    Config dummyConfig = createDummyConfig();
 
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     std::string request_str = "{\"command\":\"get_inventory\"}";
     storage.createUser(clientId, "pass123");
     json request_object = json::parse(request_str);
-    Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
 
     json response = json::parse(result.first);
 
@@ -368,17 +376,18 @@ void testProcessCommandGetStockSuccessfully() {
     Storage storage(":memory:");
     storage.initializeSchema();
     storage.createUser(clientId, "pass123");
-    SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
-    Inventory inventory(storage, logger);
     Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    SystemClock clock;
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
 
     inventory.updateStock(clientId, "food", "meat", 100);
     std::string request_str = "{\"command\":\"get_stock\",\"payload\":{\"category\":\"food\",\"item\":\"meat\"}}";
     json request_object = json::parse(request_str);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("success", response["status"].get<std::string>().c_str());
@@ -395,18 +404,19 @@ void testProcessCommandGetStockNoItemFound() {
     std::string clientId = "warehouse-A";
     Storage storage(":memory:");
     storage.initializeSchema();
+    Config dummyConfig = createDummyConfig();
 
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
-    Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
     storage.createUser(clientId, "pass123");
     // inventory.updateStock(clientId, "food", "water", 100);
     std::string request_str = "{\"command\":\"get_stock\",\"payload\":{\"category\":\"food\",\"item\":\"meat\"}}";
     json request_object = json::parse(request_str);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
@@ -422,14 +432,15 @@ void testProcessCommandInvalidPayloadForGetStock() {
     std::string clientId = "warehouse-A";
     Storage storage(":memory:");
     storage.initializeSchema();
+    Config dummyConfig = createDummyConfig();
 
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
-    Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
     json response = json::parse(result.first);
 
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
@@ -443,12 +454,12 @@ void testCommnadGetHistory() {
     Storage storage(":memory:");
     storage.initializeSchema();
     storage.createUser(clientId, "pass123");
-
-    MockClock clock;
-    Logger logger(storage, clock, std::cerr);
-    Inventory inventory(storage, logger);
     Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    MockClock clock;
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
 
     clock.set_time(100);
     inventory.updateStock(clientId, "food", "meat", 100);
@@ -459,7 +470,7 @@ void testCommnadGetHistory() {
 
     json request_object = json::parse(request_str);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
 
     json response = json::parse(result.first);
 
@@ -494,18 +505,18 @@ void testCommnadGetHistoryNoLogsEmptyData() {
     Storage storage(":memory:");
     storage.initializeSchema();
     storage.createUser(clientId, "pass123");
-
-    MockClock clock;
-    Logger logger(storage, clock, std::cerr);
-    Inventory inventory(storage, logger);
     Config dummyConfig = createDummyConfig();
-    SessionManager session(storage, logger);
+    MockClock clock;
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
 
     std::string request_str = "{\"command\":\"get_history\"}";
 
     json request_object = json::parse(request_str);
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
-                                                   dummyConfig);
+                                                   dummyConfig, trafficReporter);
 
     json response = json::parse(result.first);
 
@@ -525,22 +536,32 @@ void testUnlockClientWithCorrectSecretPhrase() {
     storage.initializeSchema();
     storage.createUser(clientId, "pass123");
     storage.createUser("blocked_user", "pass123");
-
-    MockClock clock;
-    Logger logger(storage, clock, std::cerr);
-    Inventory inventory(storage, logger);
-    SessionManager sessionManager(storage, logger);
     createTempYamlFile(R"(
 server:
-  port: 9999
+    port: 9999
+    max_clients: 10
+    max_unix_connections: 5
+    metric_host_port: "localhost:8081"
+    queue_size: 10
+    unix_socket_path: "/tmp/server_test.sock"
+logger:
+    max_log_size_mb: 10
+    log_path: "./var/logs/server.log"
 database:
-  path: ":memory:"
+    path: ":memory:"
 security:
-  unlock_secret_phrase: "secret_phrase"
+    unlock_secret_phrase: "secret_phrase"
+    block_time_seconds: 60
 )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 
     Config config(args);
+
+    MockClock clock;
+    Logger logger(storage, clock, std::cerr, config);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
 
     std::string request_str = R"({
         "command": "unlock_client",
@@ -554,7 +575,7 @@ security:
     storage.setClientLockStatus("blocked_user", true); // block the user to unlockit with command and secret phrase
 
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage,
-                                                   sessionManager, config);
+                                                   sessionManager, config, trafficReporter);
 
     json response = json::parse(result.first);
     TEST_ASSERT_EQUAL_STRING("success", response["status"].get<std::string>().c_str());
@@ -571,22 +592,32 @@ void testUnlockClientWrongClient() {
     storage.initializeSchema();
     storage.createUser(clientId, "pass123");
     // storage.createUser("blocked_user","pass123");
-
-    MockClock clock;
-    Logger logger(storage, clock, std::cerr);
-    Inventory inventory(storage, logger);
-    SessionManager sessionManager(storage, logger);
     createTempYamlFile(R"(
 server:
-  port: 9999
+    port: 9999
+    max_clients: 10
+    max_unix_connections: 5
+    metric_host_port: "localhost:8081"
+    queue_size: 10
+    unix_socket_path: "/tmp/server_test.sock"
+logger:
+    max_log_size_mb: 10
+    log_path: "./var/logs/server.log"
 database:
-  path: ":memory:"
+    path: ":memory:"
 security:
-  unlock_secret_phrase: "secret_phrase"
+    unlock_secret_phrase: "secret_phrase"
+    block_time_seconds: 60
 )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 
     Config config(args);
+    MockClock clock;
+    Logger logger(storage, clock, std::cerr, config);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+
     std::string request_str = R"({
         "command": "unlock_client",
         "payload": {
@@ -599,12 +630,13 @@ security:
     // storage.setClientLockStatus("blocked_user",true);   //block the user to unlockit with command and secret phrase
 
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage,
-                                                   sessionManager, config);
+                                                   sessionManager, config, trafficReporter);
 
     json response = json::parse(result.first);
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
     TEST_ASSERT_EQUAL_STRING("Couldn't unlock Client `blocked_user`. Client didn't found or misspelled.",
                              response["message"].get<std::string>().c_str());
+    remove("./temp_config.yaml");
 }
 
 void testUnlockClientWrongPhrase() {
@@ -615,21 +647,32 @@ void testUnlockClientWrongPhrase() {
     storage.createUser(clientId, "pass123");
     // storage.createUser("blocked_user","pass123");
 
-    MockClock clock;
-    Logger logger(storage, clock, std::cerr);
-    Inventory inventory(storage, logger);
-    SessionManager sessionManager(storage, logger);
     createTempYamlFile(R"(
 server:
-  port: 9999
+    port: 9999
+    max_clients: 10
+    max_unix_connections: 5
+    metric_host_port: "localhost:8081"
+    queue_size: 10
+    unix_socket_path: "/tmp/server_test.sock"
+logger:
+    max_log_size_mb: 10
+    log_path: "./var/logs/server.log"
 database:
-  path: ":memory:"
+    path: ":memory:"
 security:
-  unlock_secret_phrase: "secret_phrase"
+    unlock_secret_phrase: "secret_phrase"
+    block_time_seconds: 60
 )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 
     Config config(args);
+
+    MockClock clock;
+    Logger logger(storage, clock, std::cerr, config);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
 
     std::string request_str = R"({
         "command": "unlock_client",
@@ -643,11 +686,12 @@ security:
     // storage.setClientLockStatus("blocked_user",true);   //block the user to unlockit with command and secret phrase
 
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage,
-                                                   sessionManager, config);
+                                                   sessionManager, config, trafficReporter);
 
     json response = json::parse(result.first);
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
     TEST_ASSERT_EQUAL_STRING("Wrong secret phrase. Try again.", response["message"].get<std::string>().c_str());
+    remove("./temp_config.yaml");
 }
 
 void testUnlockClientWrongPayload() {
@@ -657,12 +701,12 @@ void testUnlockClientWrongPayload() {
     storage.initializeSchema();
     storage.createUser(clientId, "pass123");
     // storage.createUser("blocked_user","pass123");
-
-    MockClock clock;
-    Logger logger(storage, clock, std::cerr);
-    Inventory inventory(storage, logger);
-    SessionManager sessionManager(storage, logger);
     Config dummyConfig = createDummyConfig();
+    MockClock clock;
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
 
     std::string request_str = R"({
         "command": "unlock_client",
@@ -675,7 +719,7 @@ void testUnlockClientWrongPayload() {
     // storage.setClientLockStatus("blocked_user",true);   //block the user to unlockit with command and secret phrase
 
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage,
-                                                   sessionManager, dummyConfig);
+                                                   sessionManager, dummyConfig, trafficReporter);
 
     json response = json::parse(result.first);
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
@@ -690,12 +734,13 @@ void testUnlockClientNotAdminUser() {
     storage.initializeSchema();
     storage.createUser(clientId, "pass123");
     storage.createUser("blocked_user", "pass123");
+    Config dummyConfig = createDummyConfig();
 
     MockClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
-    SessionManager sessionManager(storage, logger);
-    Config dummyConfig = createDummyConfig();
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
 
     std::string request_str = R"({
         "command": "unlock_client",
@@ -709,7 +754,113 @@ void testUnlockClientNotAdminUser() {
     // storage.setClientLockStatus("blocked_user",true);   //block the user to unlockit with command and secret phrase
 
     auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage,
-                                                   sessionManager, dummyConfig);
+                                                   sessionManager, dummyConfig, trafficReporter);
+
+    json response = json::parse(result.first);
+    TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
+    TEST_ASSERT_EQUAL_STRING("Command only available for admin user.", response["message"].get<std::string>().c_str());
+}
+
+void testUpdateStockFailsWithHubUser() {
+    std::string json_request = "{\"command\": \"update_stock\", \"category\": \"food\", \"item\": "
+                               "\"water\", \"quantity\": 500}";
+
+    json request_object = json::parse(json_request);
+    std::string clientId = "Hub-01";
+    Storage storage(":memory:");
+    Config dummyConfig = createDummyConfig();
+    SystemClock clock;
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
+    auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
+                                                   dummyConfig, trafficReporter);
+    json response = json::parse(result.first);
+
+    TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
+    TEST_ASSERT_EQUAL_STRING("update_stock command is not allowed for Hub clients.",
+                             response["message"].get<std::string>().c_str());
+    TEST_ASSERT_TRUE(result.second);
+}
+
+void testRegisterNewClientSuccessfully() {
+
+    std::string clientId = "admin";
+    Storage storage(":memory:");
+    storage.initializeSchema();
+    storage.createUser(clientId, "admin");
+    Config dummyConfig = createDummyConfig();
+    SystemClock clock;
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
+
+    std::string json_request =
+        "{\"command\": \"register_user\", "
+        "\"payload\":{\"new_client_id\":\"new_user\",\"new_client_password\":\"new_user_pass\"}}";
+
+    json request_object = json::parse(json_request);
+
+    auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
+                                                   dummyConfig, trafficReporter);
+
+    bool exists = storage.userExists("new_user");
+    json response = json::parse(result.first);
+
+    TEST_ASSERT_TRUE(exists);
+    TEST_ASSERT_EQUAL_STRING("success", response["status"].get<std::string>().c_str());
+    TEST_ASSERT_EQUAL_STRING("Client `new_user` successfully registered.",
+                             response["message"].get<std::string>().c_str());
+}
+void testRegisterNewClientMissingFields() {
+
+    std::string clientId = "admin";
+    Storage storage(":memory:");
+    storage.initializeSchema();
+    storage.createUser(clientId, "admin");
+    Config dummyConfig = createDummyConfig();
+    SystemClock clock;
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
+
+    std::string json_request = "{\"command\": \"register_user\", \"payload\":{\"new_client_id\":\"new_user\"}}";
+
+    json request_object = json::parse(json_request);
+
+    auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
+                                                   dummyConfig, trafficReporter);
+
+    json response = json::parse(result.first);
+    TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());
+    TEST_ASSERT_EQUAL_STRING("Invalid or missing field in register_user payload.",
+                             response["message"].get<std::string>().c_str());
+}
+
+void testRegisterNewClientNotAdminUser() {
+
+    std::string clientId = "Not_Admin";
+    Storage storage(":memory:");
+    storage.initializeSchema();
+    storage.createUser(clientId, "pass123");
+    Config dummyConfig = createDummyConfig();
+    SystemClock clock;
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager session(storage, logger, trafficReporter);
+
+    std::string json_request =
+        "{\"command\": \"register_user\", "
+        "\"payload\":{\"new_client_id\":\"new_user\",\"new_client_password\":\"new_user_pass\"}}";
+
+    json request_object = json::parse(json_request);
+
+    auto result = commandProcessor::processCommand(request_object, clientId, false, inventory, logger, storage, session,
+                                                   dummyConfig, trafficReporter);
 
     json response = json::parse(result.first);
     TEST_ASSERT_EQUAL_STRING("error", response["status"].get<std::string>().c_str());

@@ -1,9 +1,10 @@
 #include "sessionManager.hpp"
 #include "clientSession.hpp"
 
-SessionManager::SessionManager(Storage &storage, Logger &logger)
+SessionManager::SessionManager(Storage &storage, Logger &logger, TrafficReporter &trafficReporter)
     : m_storage(storage)
-    , m_logger(logger) {
+    , m_logger(logger)
+    , m_trafficReporter(trafficReporter) {
 }
 
 void SessionManager::registerSession(const std::string &clientId, std::shared_ptr<clientSession> session) {
@@ -12,24 +13,34 @@ void SessionManager::registerSession(const std::string &clientId, std::shared_pt
     // std::move to "transfere" the property of session shared_ptr to the entry of the map
     // without doing a copy. Optimization change suggested by sonnarqube
     m_activeSessions[clientId] = std::move(session);
-    // m_activeSessions[clientId] = session;
+    m_offlineUsers.erase(clientId);
+
+    if (m_connectedUsers.find(clientId) == m_connectedUsers.end()) {
+        m_connectedUsers.insert(clientId); // mark user as connected at least once
+    } else {
+        // User has reconnected
+        m_trafficReporter.incrementReconnection("tcp", "rx");
+        m_logger.log(LogLevel::INFO, "SessionManager", "User '" + clientId + "' has reconnected.");
+    }
 }
 
 void SessionManager::unregisterSession(const std::string &clientId) {
 
     std::lock_guard<std::mutex> lock(m_mutex);
     m_activeSessions.erase(clientId);
+    m_offlineUsers.insert(clientId);
 }
 
 bool SessionManager::lockClient(const std::string &clientId) {
 
-    std::lock_guard<std::mutex> lock(m_mutex);
     bool success = m_storage.setClientLockStatus(clientId, true);
 
     if (success) {
-        m_lockedClients.insert(clientId);
+
         m_logger.log(LogLevel::INFO, "SessionManager",
                      "Client '" + clientId + "' has been locked due to alert trigger.", clientId);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_lockedClients.insert(clientId);
         return success;
     }
     m_logger.log(LogLevel::INFO, "SessionManager",
@@ -38,13 +49,13 @@ bool SessionManager::lockClient(const std::string &clientId) {
 }
 
 bool SessionManager::unlockClient(const std::string &clientId) {
-    std::lock_guard<std::mutex> lock(m_mutex);
 
     bool success = m_storage.setClientLockStatus(clientId, false);
 
     if (success) {
-        m_lockedClients.erase(clientId);
         m_logger.log(LogLevel::INFO, "SessionManager", "Client '" + clientId + "' has been unlocked.", clientId);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_lockedClients.erase(clientId);
         return success;
     }
     m_logger.log(LogLevel::INFO, "SessionManager",
@@ -90,6 +101,8 @@ std::shared_ptr<clientSession> SessionManager::getSession(const std::string &cli
 }
 
 std::vector<struct sockaddr_storage> SessionManager::getActiveUdpAddresses() {
+    // need to use vector because we may have multiple UDP addresses per session. Use of set would require hash
+    // definition also.
     std::vector<struct sockaddr_storage> addresses;
     std::lock_guard<std::mutex> lock(m_mutex);
 
@@ -100,4 +113,9 @@ std::vector<struct sockaddr_storage> SessionManager::getActiveUdpAddresses() {
         }
     }
     return addresses;
+}
+
+std::unordered_set<std::string> SessionManager::getOfflineUsers() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_offlineUsers;
 }

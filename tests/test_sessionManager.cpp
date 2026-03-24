@@ -6,6 +6,8 @@
 #include "sessionManager.hpp"
 #include "storage.hpp"
 #include "test_helper.hpp"
+#include "trafficReporter.hpp"
+#include "udpHandler.hpp"
 #include "unity.h"
 #include <arpa/inet.h>
 #include <iostream>
@@ -15,13 +17,14 @@
  * @brief Tests the full lock and unlock lifecycle of a client.
  */
 void testLockAndUnlockClient() {
-
+    Config dummyConfig = createDummyConfig();
     Storage storage(":memory:");
     storage.initializeSchema();
     storage.createUser("warehouse-A", "pass123");
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
-    SessionManager sessionManager(storage, logger);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
 
     TEST_ASSERT_FALSE(sessionManager.isClientLocked("warehouse-A"));
 
@@ -32,18 +35,19 @@ void testLockAndUnlockClient() {
 
     storage.setClientLockStatus("warehouse-A", false);
 
-    SessionManager newSessionManager(storage, logger);
+    SessionManager newSessionManager(storage, logger, trafficReporter);
     TEST_ASSERT_FALSE(newSessionManager.isClientLocked("warehouse-A"));
 }
 
 void testLockNonExistentClient() {
-
+    Config dummyConfig = createDummyConfig();
     Storage storage(":memory:");
     storage.initializeSchema();
     storage.createUser("warehouse-A", "pass123");
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
-    SessionManager sessionManager(storage, logger);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
 
     bool success = sessionManager.lockClient("Non_existent_user");
     TEST_ASSERT_FALSE(success);
@@ -53,15 +57,15 @@ void testLockNonExistentClient() {
  */
 void testIsClientLockedHandlesCacheMiss() {
 
+    Config dummyConfig = createDummyConfig();
     Storage storage(":memory:");
     storage.initializeSchema();
     storage.createUser("warehouse-B", "pass123");
-
     storage.setClientLockStatus("warehouse-B", true);
-
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
-    SessionManager sessionManager(storage, logger);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
 
     TEST_ASSERT_TRUE(sessionManager.isClientLocked("warehouse-B"));
 
@@ -74,13 +78,16 @@ void testRegisterAndUnregisterSession() {
     storage.initializeSchema();
     SystemClock clock;
     Config dummyConfig = createDummyConfig();
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-
-    auto session = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP",
-                                                   sessionManager, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
     std::string clientId = "warehouse-A";
 
     TEST_ASSERT_FALSE(sessionManager.isClientRegistered(clientId));
@@ -99,14 +106,17 @@ void testgetActiveUdpAddresses() {
     storage.initializeSchema();
     SystemClock clock;
     Config dummyConfig = createDummyConfig();
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
     // first session
-    auto session1 = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "192.168.0.10",
-                                                    sessionManager, dummyConfig);
+    auto session1 =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "192.168.0.10", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
 
     struct sockaddr_in addr1 {};
     addr1.sin_family = AF_INET;
@@ -118,8 +128,9 @@ void testgetActiveUdpAddresses() {
     session1->setUdpAddress(storageAddr1);
 
     // second session
-    auto session2 = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "10.0.0.5",
-                                                    sessionManager, dummyConfig);
+    auto session2 =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "10.0.0.5", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
 
     struct sockaddr_in addr2 {};
     addr2.sin_family = AF_INET;
@@ -158,13 +169,16 @@ void testSessionManagerGetClientSession() {
     storage.initializeSchema();
     SystemClock clock;
     Config dummyConfig = createDummyConfig();
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-
-    auto session = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP",
-                                                   sessionManager, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
 
     sessionManager.registerSession("warehouse-1", session);
 

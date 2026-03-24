@@ -7,8 +7,6 @@
 #include <mutex>
 #include <string>
 
-#define BLOCK_DURATION_SECONDS 900 // 15 minutes in seconds
-
 enum class AuthResult {
     SUCCESS,
     FAILED_USER_NOT_FOUND,
@@ -24,12 +22,12 @@ enum class AuthResult {
 class Authenticator {
   public:
     Authenticator(Storage &storage, const IClock &clock, Logger &logger);
-    /* @brief Authenticates a client based on provided credentials.
+    /** @brief Authenticates a client based on provided credentials.
      * @param hostname The client's hostname, used as a username.
      * @param password The client's password.
      * @return True if authentication is successful, false otherwise.
      */
-    AuthResult authenticate(const std::string &hostname, const std::string &password) const;
+    AuthResult authenticate(const std::string &hostname, const std::string &password, int blockDuration) const;
 
   private:
     const IClock &m_clock;

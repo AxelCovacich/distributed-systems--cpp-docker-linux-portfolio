@@ -4,12 +4,14 @@
 #include <commandProcessor.hpp>
 #include <csignal> // For std::signal
 #include <cstring> // For memset()
+#include <fcntl.h>
 #include <iostream>
 #include <memory>  //for make_shared
 #include <netdb.h> //getaddrinfo
 #include <netinet/in.h>
 #include <stdexcept> // For std::runtime_error
 #include <string>
+#include <sys/epoll.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <sys/un.h>
@@ -32,31 +34,42 @@ volatile sig_atomic_t g_shutdown_flag = 0;
  * @param signum The signal number received.
  */
 void signal_handler(int signum) {
+    (void)signum; // Unused parameter
     g_shutdown_flag = 1;
 }
 
-Server::Server(const Config &config, const IClock &clock, Storage &storage, Logger &logger)
-    : m_config(config)
-    , m_tcpPort(config.getTcpPort())
+Server::Server(const Config &config, const IClock &clock, Storage &storage, Logger &logger,
+               TrafficReporter &trafficReporter)
+    : m_tcpPort(config.getTcpPort())
     , m_udpPort(config.getUdpPort())
-    , m_clock(clock)
-    , m_storage(storage)
-    , m_logger(logger)
-    , m_inventory(m_storage, m_logger)
-    , m_authenticator(m_storage, m_clock, m_logger)
-    , m_sessionManager(m_storage, m_logger)
+
     , m_serverTCPFD(-1)
     , m_serverUDPFD(-1)
     , m_serverUnixFD(-1)
-    , m_udpHandler(m_serverUDPFD, m_logger, m_sessionManager)
+    , m_epollFD(-1)
+    , m_config(config)
+    , m_clock(clock)
+    , m_storage(storage)
+    , m_logger(logger)
+    , m_trafficReporter(trafficReporter)
+    , m_threadPool(THREAD_POOL_SIZE)
+    , m_eventQueue(config.getQueueSize(), m_logger)
+    , m_inventory(m_storage, m_logger)
+    , m_authenticator(m_storage, m_clock, m_logger)
+    , m_sessionManager(m_storage, m_logger, m_trafficReporter)
+    , m_udpHandler(m_serverUDPFD, m_logger, m_sessionManager, m_trafficReporter, m_eventQueue)
     , m_alert(m_logger, m_sessionManager, m_udpHandler)
-    , m_ipcHandler(m_logger, m_alert) {
+    , m_ipcHandler(m_logger, m_alert, m_trafficReporter) {
 
     setupServer();
-    // set sockets udp ipc
+    m_trafficReporter.startPrometheusExposer(config.getMetricHostPort());
 }
 
 Server::~Server() {
+
+    m_threadPool.stop();
+    m_clientSessions.clear();
+
     if (m_serverTCPFD != -1) {
         std::cout << "Closing TCP server socket...\n";
         close(m_serverTCPFD);
@@ -68,54 +81,75 @@ Server::~Server() {
     if (m_serverUnixFD != -1) {
         std::cout << "Closing IPC server socket...\n";
         close(m_serverUnixFD);
-        unlink("/tmp/server_ipc.sock");
+        unlink(m_config.getUnixSocketPath().c_str());
     }
+    if (m_epollFD >= 0) {
+        std::cout << "Closing epoll FD...\n";
+        close(m_epollFD);
+    }
+    m_logger.closeLogFile();
 }
 
 void Server::setupServer() {
 
+    m_epollFD = epoll_create1(0);
+    if (m_epollFD < 0) {
+        throw std::runtime_error("Failed to create epoll");
+    }
     setTCPConfig();
     setUDPConfig();
     setUNIXconfig();
+
+    // Create default admin if not exists
+    if (!m_storage.userExists("admin")) {
+        m_storage.createUser("admin", "admin");
+        m_logger.log(LogLevel::INFO, "Server", "Default admin user created with username 'admin' and password 'admin'");
+        std::cout << "Default admin user created.\n";
+    }
 }
 
-// TODO: migrate to epoll + worker pool
 void Server::run() {
-    fd_set read_fds;
-    struct timeval timevalue {};
+
+    constexpr int MAX_EVENTS = MAX_EPOLL_EVENTS;
+    std::array<epoll_event, MAX_EVENTS> events{};
 
     while (g_shutdown_flag == 0) {
-        FD_ZERO(&read_fds);
-        FD_SET(m_serverTCPFD, &read_fds);
-        FD_SET(m_serverUDPFD, &read_fds);
-        FD_SET(m_serverUnixFD, &read_fds);
-
-        timevalue.tv_sec = 1;
-        timevalue.tv_usec = 0;
-        // use select to wait for 1 sec or a clients connects and then go for another iteration
-
-        // First param of select must be the higher+1 descriptor
-        int partialMaxFD = std::max(m_serverTCPFD, m_serverUDPFD); // higher of the two will compare against unix
-        int maxFD = std::max(partialMaxFD, m_serverUnixFD) + 1;
-
-        int activity = select(maxFD, &read_fds, NULL, NULL, &timevalue);
-
-        if ((activity < 0) && (errno != EINTR)) {
-            // m_logger.log(LogLevel::ERROR, "Server", "Error while trying to select.");
-            perror("select error");
+        int numberEventsFDs = epoll_wait(m_epollFD, events.data(), MAX_EVENTS, EPOLL_WAIT_TIMEOUT_MS);
+        if (numberEventsFDs < 0) {
+            perror("epoll_wait");
+            m_logger.log(LogLevel::ERROR, "Server", "epoll_wait failed");
         }
 
-        if (activity > 0 && FD_ISSET(m_serverTCPFD, &read_fds)) {
-            handleTcpConnection();
-        }
+        for (int i = 0; i < numberEventsFDs; ++i) {
 
-        if (activity > 0 && FD_ISSET(m_serverUDPFD, &read_fds)) {
-            // cout << "UDP activity detected, handling messages...\n";
-            m_udpHandler.handleMessage();
-        }
+            int clientFileDescriptor = events[i].data.fd;           // NOLINT
+                                                                    // Write event for pending tcp messages
+            bool isWriteEvent = (events[i].events & EPOLLOUT) != 0; // NOLINT
 
-        if (activity > 0 && FD_ISSET(m_serverUnixFD, &read_fds)) {
-            handleUNIXConnection();
+            if (isWriteEvent) {
+                pendingMessages(clientFileDescriptor);
+            }
+            if (clientFileDescriptor == m_serverTCPFD) {
+                handleTcpConnection();
+            }
+
+            else if (clientFileDescriptor == m_serverUDPFD) {
+                m_threadPool.enqueueTask([this]() { m_udpHandler.handleMessage(); });
+            }
+
+            else if (clientFileDescriptor == m_serverUnixFD) {
+                handleUNIXConnection();
+            } else {
+
+                // TCP client socket
+                if (m_clientSessions.find(clientFileDescriptor) != m_clientSessions.end()) {
+
+                    tcpHandling(clientFileDescriptor);
+                } else {
+                    m_logger.log(LogLevel::DEBUG, "Server",
+                                 "Ignoring event for closed FD: " + std::to_string(clientFileDescriptor));
+                }
+            }
         }
     }
     cout << "\nShutdown signal received. Server is now closing.\n";
@@ -139,39 +173,43 @@ void Server::setTCPConfig() {
     // Obtain a list of possible directions
     // Use 'nullptr' for host, to listen on all interfaces.
     // Use stored port number in m_port.
-    if (getaddrinfo(nullptr, std::to_string(m_tcpPort).c_str(), &hints, &resultList) != 0) {
-        m_logger.log(LogLevel::ERROR, "Server", "getaddrinfo failed.");
-        throw std::runtime_error("getaddrinfo failed");
+    int error_code = getaddrinfo(nullptr, std::to_string(m_tcpPort).c_str(), &hints, &resultList);
+    if (error_code != 0) {
+        m_logger.log(LogLevel::ERROR, "Server", "getaddrinfo failed: " + std::string(gai_strerror(error_code)));
+        throw std::runtime_error("getaddrinfo failed\n");
     }
 
     // Iterate over the result list and select the first that works(WARNING first default is ipv4 only, must choose a
     // ipv6 with ipv6_only off)
     for (iterator = resultList; iterator != nullptr; iterator = iterator->ai_next) {
         // Create the socket with the config getaddrinfo give back in resultList
-        m_serverTCPFD = socket(iterator->ai_family, iterator->ai_socktype, iterator->ai_protocol);
-        if (m_serverTCPFD < 0) {
+        int FileDescriptor = socket(iterator->ai_family, iterator->ai_socktype, iterator->ai_protocol);
+        if (FileDescriptor < 0) {
             continue; // If it fails, try the next one
         }
+        // Set the socket to non-blocking mode
+        fcntl(FileDescriptor, F_SETFL, O_NONBLOCK); // NOLINT
 
         // turn off the ipv6 only option, so socket “::” (wildcard IPv6) will recieve IPv4 “packed”
         // (::ffff:127.0.0.1) and can listen on both v4 and v6 with one FD.
-        if (setsockopt(m_serverTCPFD, IPPROTO_IPV6, IPV6_V6ONLY, &IPv6_onlyOff, sizeof(IPv6_onlyOff)) < 0) {
-            throw std::system_error(errno, std::system_category(), "setsockopt IPV6_V6ONLY failed");
+        if (setsockopt(FileDescriptor, IPPROTO_IPV6, IPV6_V6ONLY, &IPv6_onlyOff, sizeof(IPv6_onlyOff)) < 0) {
+            throw std::system_error(errno, std::system_category(), "setsockopt IPV6_V6ONLY failed\n");
         }
 
-        // With this socket option we can restart the server without having to wait for the OS to free the port to
+        // Restart the server without having to wait for the OS to free the port to
         // re-use. This fixes the "Address already in use" problem so its possible to restart the server quickly without
         // failing.
-        if (setsockopt(m_serverTCPFD, SOL_SOCKET, SO_REUSEADDR, &setOption, sizeof(setOption)) < 0) {
-            throw std::system_error(errno, std::system_category(), "setsockopt to reuse port failed");
+        if (setsockopt(FileDescriptor, SOL_SOCKET, SO_REUSEADDR, &setOption, sizeof(setOption)) < 0) {
+            throw std::system_error(errno, std::system_category(), "setsockopt to reuse port failed\n");
         }
 
         // Try to bind
-        if (bind(m_serverTCPFD, iterator->ai_addr, iterator->ai_addrlen) == 0) {
+        if (bind(FileDescriptor, iterator->ai_addr, iterator->ai_addrlen) == 0) {
+            m_serverTCPFD = FileDescriptor;
             break; // If the bind succeds,keep it and break the loop.
         }
 
-        close(m_serverTCPFD); // If the bind fails, close the FD and try another result from the list.
+        close(FileDescriptor); // If the bind fails, close the FD and try another result from the list.
     }
 
     // once the loop is done, free the getadrrinfo result
@@ -180,13 +218,25 @@ void Server::setTCPConfig() {
     // Check if could bind on any of the given results, if not the config failed
     if (iterator == nullptr) {
         m_logger.log(LogLevel::ERROR, "Server", "Failed to bind to any address.");
-        throw std::runtime_error("Failed to bind");
+        throw std::runtime_error("Failed to bind\n");
     }
 
     // everything is ready to listen
-    if (listen(m_serverTCPFD, MAX_CLIENTS_PERMITTED) < 0) {
+    if (listen(m_serverTCPFD, m_config.getMaxClients()) < 0) {
         m_logger.log(LogLevel::ERROR, "Server", "Failed to listen on socket.");
-        throw std::runtime_error("Failed to listen");
+        throw std::runtime_error("Failed to listen\n");
+    }
+
+    // Add the server TCP socket to the epoll instance
+    epoll_event event{};
+    event.events = EPOLLIN; // For reading
+    event.data.fd = m_serverTCPFD;
+    int result = epoll_ctl(m_epollFD, EPOLL_CTL_ADD, m_serverTCPFD, &event);
+
+    if (result < 0) {
+        perror("epoll_ctl");
+        m_logger.log(LogLevel::ERROR, "Server", "Failed to add server TCP socket to epoll");
+        throw std::runtime_error("Failed to add server TCP socket to epoll\n");
     }
 
     m_logger.log(LogLevel::INFO, "Server", "Server TCP socket listening on port " + std::to_string(m_tcpPort));
@@ -209,6 +259,8 @@ void Server::setUDPConfig() {
     // No need for loop here, first result will work
     m_serverUDPFD = socket(udp_result->ai_family, udp_result->ai_socktype, udp_result->ai_protocol);
 
+    fcntl(m_serverUDPFD, F_SETFL, O_NONBLOCK); // NOLINT
+
     if (m_serverUDPFD < 0) {
         m_logger.log(LogLevel::ERROR, "Server", "Failed to create socket.");
         throw std::runtime_error("Failed to create socket");
@@ -221,7 +273,19 @@ void Server::setUDPConfig() {
     }
 
     freeaddrinfo(udp_result);
-    m_udpHandler.setSocketFd(m_serverUDPFD); // Set the socket FD in the UDP handler
+    m_udpHandler.setSocketFd(m_serverUDPFD);
+
+    // Add the server UDP socket to the epoll instance
+    epoll_event event{};
+    event.events = EPOLLIN;
+    event.data.fd = m_serverUDPFD;
+    int result = epoll_ctl(m_epollFD, EPOLL_CTL_ADD, m_serverUDPFD, &event);
+
+    if (result < 0) {
+        perror("epoll_ctl");
+        m_logger.log(LogLevel::ERROR, "Server", "Failed to add server UDP socket to epoll");
+        throw std::runtime_error("Failed to add server UDP socket to epoll");
+    }
 
     m_logger.log(LogLevel::INFO, "Server", "UDP socket listening on port " + std::to_string(m_udpPort));
     cout << "Server UDP socket listening on port: " << std::to_string(m_udpPort) << " with FD: " << m_serverUDPFD
@@ -244,6 +308,19 @@ void Server::handleTcpConnection() {
         return;
     }
 
+    fcntl(newsockfd, F_SETFL, O_NONBLOCK); // NOLINT
+    // add new client socket to epoll
+    epoll_event event{};
+    event.events = EPOLLIN | EPOLLONESHOT;
+    event.data.fd = newsockfd;
+    int result = epoll_ctl(m_epollFD, EPOLL_CTL_ADD, newsockfd, &event);
+    if (result < 0) {
+        perror("epoll_ctl: add client");
+        close(newsockfd);
+        m_logger.log(LogLevel::ERROR, "Server", "Failed to add client socket to epoll");
+        return;
+    }
+
     auto clientIp = getClientIP(clientAddress);
     if (clientIp == "UNKNOWN") {
 
@@ -255,39 +332,56 @@ void Server::handleTcpConnection() {
     // shared_ptr are used by threads independently of local variable session. When all instances(threads)
     // complete their jobs and there is no more copies of the object clientSession via shared_ptr, memory will
     // be freed automaticly.
-    auto session = std::make_shared<clientSession>(newsockfd, m_inventory, m_authenticator, m_logger, m_storage,
-                                                   clientIp, m_sessionManager, m_config);
-    jthread client_thread(&clientSession::run, session);
-    client_thread.detach();
+    auto session =
+        std::make_shared<clientSession>(newsockfd, m_inventory, m_authenticator, m_logger, m_storage, clientIp,
+                                        m_sessionManager, m_config, m_trafficReporter, m_eventQueue, m_udpHandler);
+
+    m_clientSessions[newsockfd] = session;
+    m_logger.log(LogLevel::INFO, "ClientSession", "New connection accepted from IP " + clientIp);
+    session->sendWelcomeMessage();
 }
 
 void Server::setUNIXconfig() {
 
-    const char *socketPath = "/tmp/server_ipc.sock";
+    std::string socketPath = m_config.getUnixSocketPath();
 
     m_serverUnixFD = socket(AF_UNIX, SOCK_STREAM, 0);
     if (m_serverUnixFD < 0) {
         throw std::runtime_error("Failed to create UNIX socket");
     }
 
+    fcntl(m_serverUnixFD, F_SETFL, O_NONBLOCK); // NOLINT
+
     struct sockaddr_un server_addr {};
     server_addr.sun_family = AF_UNIX;
 
     // necssary to interact with C API
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay)
-    strncpy(server_addr.sun_path, socketPath, sizeof(server_addr.sun_path) - 1);
+    strncpy(server_addr.sun_path, socketPath.c_str(), sizeof(server_addr.sun_path) - 1);
+    server_addr.sun_path[sizeof(server_addr.sun_path) - 1] = '\0';
 
     // erase socket file if already exists from a previus run.
     // This prevents the "Adress already in use" error for unix sockets
-    unlink(socketPath);
+    unlink(socketPath.c_str());
 
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     if (bind(m_serverUnixFD, reinterpret_cast<struct sockaddr *>(&server_addr), sizeof(server_addr)) < 0) {
         throw std::runtime_error("Failed to bind IPC socket");
     }
 
-    if (listen(m_serverUnixFD, MAX_UNIX_CLIENTS) < 0) {
+    if (listen(m_serverUnixFD, m_config.getMaxUnixConnections()) < 0) {
         throw std::runtime_error("Failed to listen on IPC socket");
+    }
+
+    // Add the server UNIX socket to the epoll instance
+    epoll_event event{};
+    event.events = EPOLLIN; // For reading
+    event.data.fd = m_serverUnixFD;
+    int result = epoll_ctl(m_epollFD, EPOLL_CTL_ADD, m_serverUnixFD, &event);
+    if (result < 0) {
+        perror("epoll_ctl: add unix socket");
+        close(m_serverUnixFD);
+        throw std::runtime_error("Failed to add IPC socket to epoll");
     }
 
     m_logger.log(LogLevel::INFO, "Server", "IPC socket listening on " + std::string(socketPath));
@@ -295,7 +389,7 @@ void Server::setUNIXconfig() {
 }
 
 void Server::handleUNIXConnection() {
-    // use sockaddr_storage, not sockaddr_in(16 bytes) for both ipv4 and ipv6 clients size addresses.
+
     struct sockaddr_un clientAddress {};
     socklen_t clientLength = sizeof(clientAddress);
 
@@ -308,11 +402,11 @@ void Server::handleUNIXConnection() {
         perror("Error on accept");
         return;
     }
-    m_logger.log(LogLevel::INFO, "Server", "IPC connection established.");
+    fcntl(newsockfd, F_SETFL, O_NONBLOCK); // NOLINT
 
-    if (!m_ipcHandler.handleConnection(newsockfd)) {
-        close(newsockfd); // error reading from socket
-    }
+    m_threadPool.enqueueTask([this, newsockfd]() { m_ipcHandler.handleConnection(newsockfd); });
+
+    m_logger.log(LogLevel::INFO, "Server", "IPC connection established.");
 }
 
 std::string Server::getClientIP(const struct sockaddr_storage &clientAddress) {
@@ -337,4 +431,66 @@ std::string Server::getClientIP(const struct sockaddr_storage &clientAddress) {
         return "UNKNOWN"; // Unsupported address family
     }
     return std::string(clientIPArray.data());
+}
+
+void Server::tcpHandling(int clientFileDescriptor) {
+
+    auto session = m_clientSessions[clientFileDescriptor];
+    if (session) {
+        m_threadPool.enqueueTask(
+            [this, session,
+             clientFileDescriptor]() { // enqueue the task (run function of the session) for the thread pool
+                bool continueSession = session->run();
+                if (!continueSession) {
+
+                    // Session ended, clean up
+                    m_logger.log(LogLevel::INFO, "Server",
+                                 "Closing client connection from FD: " + std::to_string(clientFileDescriptor));
+                    if (epoll_ctl(m_epollFD, EPOLL_CTL_DEL, clientFileDescriptor, nullptr) < 0) {
+                        if (errno == EBADF) {
+                            // FD already removed, ignore
+                            m_logger.log(LogLevel::WARNING, "Server",
+                                         "FD already removed or closed: " + std::to_string(clientFileDescriptor));
+                        } else {
+                            perror("error at removing TCP FD from epoll_ctl");
+                            m_logger.log(LogLevel::ERROR, "Server",
+                                         "Failed to remove FD from epoll: " + std::to_string(clientFileDescriptor));
+                        }
+                    }
+                    close(clientFileDescriptor);
+                    m_clientSessions.erase(clientFileDescriptor);
+                } else {
+                    // re-arm the socket for the next read event
+                    epoll_event event{};
+                    event.events = EPOLLIN | EPOLLONESHOT;
+                    if (session->hasPendingMessages()) {
+                        event.events |= EPOLLOUT;
+                    }
+                    event.data.fd = clientFileDescriptor;
+
+                    epoll_ctl(m_epollFD, EPOLL_CTL_MOD, clientFileDescriptor, &event);
+                }
+            });
+
+    } else {
+        m_logger.log(LogLevel::WARNING, "Server",
+                     "Invalid client session for FD: " + std::to_string(clientFileDescriptor));
+    }
+}
+
+void Server::pendingMessages(int clientFileDescriptor) {
+    auto session = m_clientSessions[clientFileDescriptor];
+    if (session) {
+        session->trySendPendingMessage();
+        if (!session->hasPendingMessages()) { // if no more messages are pending, stop listening for write
+                                              // events
+            epoll_event event{};
+            event.events = EPOLLIN;
+            event.data.fd = clientFileDescriptor;
+            epoll_ctl(m_epollFD, EPOLL_CTL_MOD, clientFileDescriptor, &event);
+        }
+    } else {
+        m_logger.log(LogLevel::WARNING, "Server",
+                     "Invalid client session for FD: " + std::to_string(clientFileDescriptor));
+    }
 }

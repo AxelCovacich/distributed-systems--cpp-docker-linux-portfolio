@@ -3,15 +3,20 @@
 
 #include "authenticator.hpp"
 #include "config.hpp"
+#include "eventQueue.hpp"
 #include "inventory.hpp"
 #include "logger.hpp"
 #include "sessionManager.hpp"
+#include "trafficReporter.hpp"
+#include "udpHandler.hpp"
 #include <memory>
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <sys/socket.h>
+
+#define WaitForDataSleepMs 100
 
 using json = nlohmann::json;
 
@@ -31,14 +36,18 @@ class clientSession : public std::enable_shared_from_this<clientSession> {
     std::string m_clientIP;
     std::shared_ptr<sockaddr_storage> m_udpAddress;
     mutable std::mutex m_sessionMutex;
+    std::deque<std::string> m_pendingMessages;
 
     // need to be by reference for mutex use. Can't be copies of the object
+    TrafficReporter &m_trafficReporter;
     Inventory &m_inventory;
     Authenticator &m_authenticator;
+    EventQueue &m_eventQueue;
     Logger &m_logger;
     Storage &m_storage;
     const Config &m_config;
     SessionManager &m_sessionManager;
+    UdpHandler &m_udpHandler;
 
   public:
     /**
@@ -48,20 +57,28 @@ class clientSession : public std::enable_shared_from_this<clientSession> {
      * @param authenticator A reference to the shared authenticator.
      * @param logger A reference to the shared system logger.
      * @param clientIP The IP from the connected client.
+     * @param storage A reference to the shared database storage.
+     * @param sessionManager A reference to the shared session manager.
+     * @param config A reference to the shared server configuration.
+     * @param trafficReporter A reference to the shared traffic reporter.
+     * @param eventQueue A reference to the shared event queue.
+     * @param udpHandler A reference to the shared UDP handler.
+     * @throw std::exception if a critical setup step fails.
      */
     clientSession(int clientSocket, Inventory &inventory, Authenticator &autenthicator, Logger &logger,
-                  Storage &storage, const std::string &clientIP, SessionManager &sessionManager, const Config &config);
+                  Storage &storage, const std::string &clientIP, SessionManager &sessionManager, const Config &config,
+                  TrafficReporter &trafficReporter, EventQueue &eventQueue, UdpHandler &udpHandler);
 
     ~clientSession();
 
     /**
      * @brief The main entry point for the session's logic.
      *
-     * This function contains the main loop that reads commands from the client,
-     * processes them, and sends responses. This is intended to be run in a
-     * separate thread.
+     * This function contains the main communication functions that reads commands from the client,
+     * processes them, and send responses. This is intended to be run by worker threads from the thread pool.
+     * @return True if the session should continue, false if it should be terminated.
      */
-    void run();
+    bool run();
 
     /**
      * @brief Gets the current authentication status of the session.
@@ -97,9 +114,41 @@ class clientSession : public std::enable_shared_from_this<clientSession> {
      */
     static json createLoggableRequest(json request);
 
+    /**
+     * @brief Sets the UDP address for this client session.
+     * @param addr The sockaddr_storage structure containing the UDP address.
+     */
     void setUdpAddress(const struct sockaddr_storage &addr);
 
+    /**
+     * @brief Gets the UDP address associated with this client session.
+     * @return A shared pointer to the sockaddr_storage containing the UDP address.
+     */
     std::shared_ptr<sockaddr_storage> getUdpAddress() const;
+
+    /**
+     * @brief Handles and processes events from the event queue for this client.
+     * @return True if an event was handled successfully, false otherwise.
+     */
+    bool handleEventQueue();
+
+    /**
+     * @brief Attempts to send any pending messages to the client.
+     * @return True if all pending messages were sent successfully, false otherwise.
+     */
+    bool trySendPendingMessage();
+
+    /**
+     * @brief Checks if there are any pending messages to be sent to the client.
+     * @return True if there are pending messages, false otherwise.
+     */
+    bool hasPendingMessages() const;
+
+    /**
+     * @brief Sends a welcome message to the client upon connection.
+     * @return True if the message was sent successfully, false otherwise.
+     */
+    bool sendWelcomeMessage();
 };
 
 #endif // CLIENT_SESSION_HPP

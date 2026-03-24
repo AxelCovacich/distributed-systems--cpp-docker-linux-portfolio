@@ -91,8 +91,8 @@ void print_inventory_response(const char *response_string, FILE *output_stream) 
 
         cJSON *message = cJSON_GetObjectItem(root, "message");
         if (message && cJSON_IsString(message)) {
-            logger_log("Output_handler", WARNING,
-                       ("Error while processing inventory report from server: %s", message->valuestring));
+            logger_log("Output_handler", WARNING, "Error while processing inventory report from server: %s",
+                       message->valuestring);
             fprintf(output_stream, "Error from server: %s\n", message->valuestring); // NOLINT
         }
     }
@@ -130,8 +130,8 @@ void print_get_stock_response(const char *response_string, FILE *output_stream) 
 
         cJSON *message = cJSON_GetObjectItem(root, "message");
         if (message && cJSON_IsString(message)) {
-            logger_log("Output_handler", WARNING,
-                       ("Error while processing stock report from server: %s", message->valuestring));
+            logger_log("Output_handler", WARNING, "Error while processing stock report from server: %s",
+                       message->valuestring);
             fprintf(output_stream, "Error from server: %s\n", message->valuestring); // NOLINT
         }
     }
@@ -174,8 +174,8 @@ void print_get_history_response(const char *response_string, FILE *output_stream
 
         cJSON *message = cJSON_GetObjectItem(root, "message");
         if (message && cJSON_IsString(message)) {
-            logger_log("Output_handler", WARNING,
-                       ("Error while retrieving inventory history from server: %s", message->valuestring));
+            logger_log("Output_handler", WARNING, "Error while retrieving inventory history from server: %s",
+                       message->valuestring);
             fprintf(output_stream, "Error from server: %s\n", message->valuestring); // NOLINT
         }
     }
@@ -212,8 +212,10 @@ bool handle_login_response(ClientContext *context, const char *response_string, 
             return false;
         }
     } else {
-        logger_log("Output_handler", WARNING, ("Login failed: %s", message->valuestring));
+        logger_log("Output_handler", WARNING, "Login failed");
         fprintf(output_stream, "Error from server: %s\n", message->valuestring); // NOLINT
+        cJSON_Delete(root);
+        return false;
     }
 
     cJSON_Delete(root);
@@ -231,7 +233,9 @@ bool post_login_procedures(ClientContext *context, cJSON *root, cJSON *status, c
     }
     fprintf(output_stream, "-Status: %s\n", status->valuestring);   // NOLINT
     fprintf(output_stream, "-Message: %s\n", message->valuestring); // NOLINT
-    logger_log("Output_handler", INFO, ("Login successful. Client ID: %s", client_id->valuestring));
+    char log_msg[MAX_LOG_MESSAGE_SIZE];
+    snprintf(log_msg, MAX_LOG_MESSAGE_SIZE, "Login successful. Client ID: %s", client_id->valuestring);
+    logger_log("Output_handler", INFO, log_msg);
 
     client_context_set_id(context, client_id->valuestring);
     return true;

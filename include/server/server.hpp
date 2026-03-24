@@ -5,17 +5,21 @@
 #include "authenticator.hpp"
 #include "clientSession.hpp"
 #include "config.hpp"
+#include "eventQueue.hpp"
 #include "inventory.hpp"
 #include "ipcHandler.hpp"
 #include "logger.hpp"
 #include "sessionManager.hpp"
+#include "threadPool.hpp"
+#include "trafficReporter.hpp"
 #include "udpHandler.hpp"
 #include <string>
 #include <utility>
 
 #define BUFFER_SIZE 256
-#define MAX_CLIENTS_PERMITTED 1000
-#define MAX_UNIX_CLIENTS 100
+#define MAX_EPOLL_EVENTS 1024
+#define EPOLL_WAIT_TIMEOUT_MS 1000
+#define THREAD_POOL_SIZE 16
 
 /**
  * @class Server
@@ -33,9 +37,11 @@ class Server {
      * @param inventory A reference to the application's inventory management module.
      * @param authenticator A reference to the authentication module.
      * @param logger A reference to the logging module.
+     * @param trafficReporter A reference to the traffic reporting module.
      * @throw std::exception if a critical setup step fails (e.g., socket bind, DB open).
      */
-    Server(const Config &config, const IClock &clock, Storage &storage, Logger &logger);
+    Server(const Config &config, const IClock &clock, Storage &storage, Logger &logger,
+           TrafficReporter &trafficReporter);
 
     /**
      * @brief Destroys the Server object.
@@ -45,11 +51,18 @@ class Server {
 
     /**
      * @brief Starts the main server loop.
-     * * Enters an infinite loop to accept and handle incoming client connections.
-     * Each client is handled in a separate thread.
+     * Enters an infinite loop to accept and handle incoming client connections.
+     * Each client is handled in a separate thread from the thread pool.
+     * This function blocks indefinitely until the server is shut down.
+     * @throw std::exception if a critical runtime error occurs.
      */
     void run();
 
+    /**
+     * @brief Retrieves the client's IP address as a string.
+     * @param clientAddress The sockaddr_storage structure containing the client's address.
+     * @return A string representation of the client's IP address.
+     */
     static std::string getClientIP(const struct sockaddr_storage &clientAddress);
 
   private:
@@ -58,17 +71,23 @@ class Server {
     int m_serverTCPFD;
     int m_serverUDPFD;
     int m_serverUnixFD;
+    int m_epollFD;
+    std::unordered_map<int, std::shared_ptr<clientSession>> m_clientSessions; // map of client socket fd to its session
+    std::unordered_set<int> m_unixConnections;                                // set of active unix socket fds
 
-    const Config &m_config;
+    const Config m_config;
     const IClock &m_clock;
     Storage &m_storage;
     Logger &m_logger;
+    TrafficReporter &m_trafficReporter;
 
+    ThreadPool m_threadPool;
+    EventQueue m_eventQueue;
     Inventory m_inventory;
     Authenticator m_authenticator;
-    AlertManager m_alert;
     SessionManager m_sessionManager;
     UdpHandler m_udpHandler;
+    AlertManager m_alert;
     IpcHandler m_ipcHandler;
     /**
      * @brief Sets up the server's listening socket.
@@ -76,14 +95,6 @@ class Server {
      * @throw std::runtime_error If any step in the socket setup fails.
      */
     void setupServer();
-
-    /**
-     * @brief Handles communication with a single client.
-     * * This function is executed in a separate thread for each client.
-     * * @param client_socket The file descriptor for the connected client's
-     * socket.
-     */
-    void handleClient(int client_socket);
 
     /**
      * @brief Sets up the dual-stack (IPv4/IPv6) TCP listening socket.
@@ -102,18 +113,33 @@ class Server {
     void setUDPConfig();
 
     /**
-     * @brief Handles an incoming UDP datagram.
-     *
-     * This method is called by the main run loop when 'select()' detects activity
-     * on the UDP socket. It receives the packet and logs its content.
+     * @brief Handles incoming TCP connections. Adds new client sockets to epoll and creates sessions.
      */
-    void handleUdpMessage();
-
     void handleTcpConnection();
 
+    /**
+     * @brief Sets up the UNIX domain socket for IPC.
+     */
     void setUNIXconfig();
 
+    /**
+     * @brief Handles incoming IPC connections on the UNIX domain socket.
+     * Accepts new connections and delegates handling to the IpcHandler in a thread pool task.
+     */
     void handleUNIXConnection();
+
+    /**
+     * @brief Handles activity on a client TCP socket.
+     * Reads incoming data and processes client messages in the associated client session with the thread pool task.
+     * @param clientFileDescriptor The file descriptor of the client socket with activity.
+     */
+    void tcpHandling(int clientFileDescriptor);
+
+    /**
+     * @brief Processes pending messages for a client.
+     * @param clientFileDescriptor The file descriptor of the client socket.
+     */
+    void pendingMessages(int clientFileDescriptor);
 };
 
 #endif // SERVER_HPP

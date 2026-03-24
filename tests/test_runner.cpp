@@ -78,6 +78,10 @@ void test_socket_validation_success_tcp();
 void test_socket_validation_success_udp();
 void test_socket_validation_error();
 void test_launch_dashboard_fails_without_clientID();
+void test_build_json_register_user_new_client_successfully();
+void test_build_json_register_user_missing_fields();
+void test_build_json_unlock_client_success();
+void test_build_json_unlock_client_missing_fields();
 } // extern "C"
 
 void testProcessCommandStatusAsJSON();
@@ -168,7 +172,7 @@ void testProcessAlertHandlesMalformedJsonGracefully();
 void testProcessMessageUserLockedAlertTrigger();
 void testValidatorFailsOnExcessiveArgs();
 void testValidatorFailsOnNonNumericPort();
-void testValidatorFailsWithInsufficientArgs();
+void testValidatorSucceedsWithNoArgs();
 void testValidatorSucceedsWithCorrectArgs();
 void testValidatorrInvalidPortNumber();
 void testValidatorZeroNumberPort();
@@ -203,6 +207,27 @@ void testConfigCliArgumentHasPriorityOverEnv();
 void testConfigFailsOnMissingDbPathInYaml();
 void testConfigFailsOnMissingSecretPhraseInYaml();
 void testIpcHandlerReadError();
+void testConfigLoadsFromDefaultWhenNoArgs();
+void testOpenLogFileSuccess();
+void testOpenLogFileFailure();
+void testLoggerWritesToFile();
+void testLoggerCloseLogFile();
+void testLoggerLogRotation();
+void testCompressFileGzipFailsOnInvalidPath();
+void testShouldRotateTrue();
+void testTrafficReporterCounters();
+void testUpdateStockFailsWithHubUser();
+void testEventQueuePushLimitErasesOld();
+void testEventQueuePopEmpty();
+void testThreadpoolExecutesTask();
+void testClientSessionEventQueueHandleNoUDPDirection();
+void testWelcomeMessageFails();
+void testHasPendingMessages();
+void testTrySendPendingMessageFails();
+void testRegisterNewClientSuccessfully();
+void testRegisterNewClientMissingFields();
+void testRegisterNewClientNotAdminUser();
+
 /**
  * @brief Runs all the tests.
  *
@@ -321,7 +346,7 @@ int main() {
     RUN_TEST(testProcessMessageUserLockedAlertTrigger);
     RUN_TEST(testValidatorFailsOnExcessiveArgs);
     RUN_TEST(testValidatorFailsOnNonNumericPort);
-    RUN_TEST(testValidatorFailsWithInsufficientArgs);
+    RUN_TEST(testValidatorSucceedsWithNoArgs);
     RUN_TEST(testValidatorSucceedsWithCorrectArgs);
     RUN_TEST(testValidatorrInvalidPortNumber);
     RUN_TEST(testValidatorZeroNumberPort);
@@ -396,5 +421,29 @@ int main() {
     RUN_TEST(test_socket_validation_error);
     RUN_TEST(testIpcHandlerReadError);
     RUN_TEST(test_launch_dashboard_fails_without_clientID);
+    RUN_TEST(testConfigLoadsFromDefaultWhenNoArgs);
+    RUN_TEST(testOpenLogFileSuccess);
+    RUN_TEST(testOpenLogFileFailure);
+    RUN_TEST(testLoggerWritesToFile);
+    RUN_TEST(testLoggerCloseLogFile);
+    RUN_TEST(testLoggerLogRotation);
+    RUN_TEST(testCompressFileGzipFailsOnInvalidPath);
+    RUN_TEST(testShouldRotateTrue);
+    RUN_TEST(testTrafficReporterCounters);
+    RUN_TEST(testUpdateStockFailsWithHubUser);
+    RUN_TEST(testEventQueuePushLimitErasesOld);
+    RUN_TEST(testEventQueuePopEmpty);
+    RUN_TEST(testThreadpoolExecutesTask);
+    RUN_TEST(testClientSessionEventQueueHandleNoUDPDirection);
+    RUN_TEST(testWelcomeMessageFails);
+    RUN_TEST(testHasPendingMessages);
+    RUN_TEST(testTrySendPendingMessageFails);
+    RUN_TEST(testRegisterNewClientSuccessfully);
+    RUN_TEST(testRegisterNewClientMissingFields);
+    RUN_TEST(testRegisterNewClientNotAdminUser);
+    RUN_TEST(test_build_json_register_user_new_client_successfully);
+    RUN_TEST(test_build_json_register_user_missing_fields);
+    RUN_TEST(test_build_json_unlock_client_success);
+    RUN_TEST(test_build_json_unlock_client_missing_fields);
     return UNITY_END();
 }

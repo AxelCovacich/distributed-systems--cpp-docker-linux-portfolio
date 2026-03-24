@@ -2,6 +2,7 @@
 #include "server.hpp"
 #include "sessionManager.hpp"
 #include "test_helper.hpp"
+#include "trafficReporter.hpp"
 #include "unity.h"
 #include <arpa/inet.h>
 #include <cstring>
@@ -17,20 +18,34 @@ void testServerConstructorFailsOnPrivilegedPort() {
 
     try {
         createTempYamlFile(R"(
-            server:
-              port: 80
             database:
-              path: ":memory:"
+                path: ":memory:"
+
             security:
-              unlock_secret_phrase: "test"
-        )");
+                unlock_secret_phrase: "test"
+                block_time_seconds: 900
+
+            server:
+                port: 80
+                max_clients: 10
+                max_unix_connections: 5
+                metric_host_port: "localhost:8081"
+                queue_size: 10
+                unix_socket_path: "/tmp/server_test.sock"
+
+            logger:
+                max_log_size_mb: 10
+                log_path: "./var/logs/server.log"
+            )");
 
         const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
         Config config(args);
+        std::cout << "max_log_size_mb: " << config.getMaxLogSize() << "\n";
         SystemClock clock;
         Storage storage(":memory:");
-        Logger logger(storage, clock, std::cerr);
-        Server s(config, clock, storage, logger);
+        Logger logger(storage, clock, std::cerr, config);
+        TrafficReporter trafficReporter;
+        Server s(config, clock, storage, logger, trafficReporter);
 
         TEST_FAIL_MESSAGE("Expected std::runtime_error, but no exception was thrown.");
 
@@ -44,6 +59,7 @@ void testServerConstructorFailsOnPrivilegedPort() {
 
         TEST_FAIL_MESSAGE("Expected std::runtime_error, but a different exception was thrown.");
     }
+    remove("temp_config.yaml");
 }
 
 void testGetClientIpIpv4() {

@@ -4,6 +4,8 @@
 #include "config.hpp"
 #include "inventory.hpp"
 #include "test_helper.hpp"
+#include "trafficReporter.hpp"
+#include "udpHandler.hpp"
 #include "unity.h"
 #include <SQLiteCpp/Statement.h>
 #include <arpa/inet.h>
@@ -19,12 +21,16 @@ void testSessionStartsUnauthenticated() {
     storage.initializeSchema();
     Config dummyConfig = createDummyConfig();
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
 
-    clientSession session(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager, dummyConfig);
+    clientSession session(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager, dummyConfig,
+                          trafficReporter, eventQueue, udpHandler);
 
     TEST_ASSERT_FALSE(session.isAuthenticated());
 }
@@ -35,13 +41,16 @@ void testSessionAuthenticatesWithValidLogin() {
     storage.initializeSchema();
     SystemClock clock;
     Config dummyConfig = createDummyConfig();
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-
-    auto session = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP",
-                                                   sessionManager, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
 
     storage.createUser("warehouse-A", "pass123");
     std::string login_request =
@@ -64,12 +73,16 @@ void testSessionAuthenticatesWithInvalidLogin() {
     storage.initializeSchema();
     Config dummyConfig = createDummyConfig();
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-    auto session = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP",
-                                                   sessionManager, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
     storage.createUser("warehouse-A", "pass123");
 
     // wrong password
@@ -93,12 +106,16 @@ void testSessionRejectsOtherCommandsWhenUnauthenticated() {
     storage.initializeSchema();
     Config dummyConfig = createDummyConfig();
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-    auto session = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP",
-                                                   sessionManager, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
     std::string status_request = "{\"command\":\"status\"}";
 
     clientSession::processResult result = session->processMessage(status_request);
@@ -120,12 +137,16 @@ void testProcessMessageHandlesMalformedJson() {
     storage.initializeSchema();
     Config dummyConfig = createDummyConfig();
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-    auto session = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP",
-                                                   sessionManager, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
 
     std::string malformed_request = "totally not a json format}";
 
@@ -143,12 +164,16 @@ void testProcessMessageHandlesInvalidLoginRequest() {
     storage.initializeSchema();
     Config dummyConfig = createDummyConfig();
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-    auto session = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP",
-                                                   sessionManager, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
 
     std::string malformed_request = "{\"command\":\"login\",\"payload\":{\"hostname\":\"warehouse-A\"}}";
 
@@ -167,13 +192,16 @@ void testProcessMessageAuthenticatedCommand() {
     storage.initializeSchema();
     Config dummyConfig = createDummyConfig();
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-
-    auto session = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP",
-                                                   sessionManager, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
     storage.createUser("warehouse-A", "pass123");
     std::string login_request =
         "{\"command\":\"login\",\"payload\":{\"hostname\":\"warehouse-A\",\"password\":\"pass123\"}}";
@@ -201,13 +229,16 @@ void testProcessMessageCatchExceptionFromAuthenticatedCommand() {
     storage.initializeSchema();
     Config dummyConfig = createDummyConfig();
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-
-    auto session = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP",
-                                                   sessionManager, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
 
     storage.createUser("warehouse-A", "pass123");
     std::string login_request =
@@ -250,12 +281,16 @@ void testProcessMessageUserReachLimitFailedAttemps() {
     storage.initializeSchema();
     Config dummyConfig = createDummyConfig();
     SystemClock clock;
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-    auto session = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP",
-                                                   sessionManager, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
 
     storage.createUser("warehouse-A", "pass123");
     std::string login_request =
@@ -280,12 +315,16 @@ void testProcessMessageUserLockedAlertTrigger() {
     storage.initializeSchema();
     SystemClock clock;
     Config dummyConfig = createDummyConfig();
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-    auto session = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP",
-                                                   sessionManager, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
 
     storage.createUser("warehouse-A", "pass123");
     std::string login_request =
@@ -310,12 +349,16 @@ void testsetUdpAddress() {
     storage.initializeSchema();
     SystemClock clock;
     Config dummyConfig = createDummyConfig();
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-    auto session = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP",
-                                                   sessionManager, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
     sockaddr_storage testAddr{};
     sockaddr_in *ipv4 = reinterpret_cast<sockaddr_in *>(&testAddr);
     ipv4->sin_family = AF_INET;
@@ -339,12 +382,16 @@ void testClientSessionHandlesSQlExceptionOnLogin() {
     storage.initializeSchema();
     SystemClock clock;
     Config dummyConfig = createDummyConfig();
-    Logger logger(storage, clock, std::cerr);
+    Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
     Authenticator authenticator(storage, clock, logger);
-    SessionManager sessionManager(storage, logger);
-    auto session = std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP",
-                                                   sessionManager, dummyConfig);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
 
     // Simulate a database error by dropping the users table
     storage.getDb().exec("DROP TABLE IF EXISTS users;");
@@ -360,4 +407,101 @@ void testClientSessionHandlesSQlExceptionOnLogin() {
                              response["message"].get<std::string>().c_str());
 
     TEST_ASSERT_FALSE(result.second);
+}
+
+void testClientSessionEventQueueHandleNoUDPDirection() {
+    Storage storage(":memory:");
+    storage.initializeSchema();
+    SystemClock clock;
+    Config dummyConfig = createDummyConfig();
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    Authenticator authenticator(storage, clock, logger);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
+
+    storage.createUser("warehouse-A", "pass123");
+    // Push an event to the queue
+    Event event;
+    event.type = EventType::NOTIFICATION;
+    event.message = "{\"event\":\"test_event\"}";
+    eventQueue.pushEvent("warehouse-A", event);
+
+    std::string login_request =
+        "{\"command\":\"login\",\"payload\":{\"hostname\":\"warehouse-A\",\"password\":\"pass123\"}}";
+
+    clientSession::processResult response = session->processMessage(login_request); // to authenticate the session
+
+    // Handle the event queue
+    bool result = session->handleEventQueue();
+
+    TEST_ASSERT_FALSE(result); // no udp address
+}
+
+void testWelcomeMessageFails() {
+    Storage storage(":memory:");
+    storage.initializeSchema();
+    SystemClock clock;
+    Config dummyConfig = createDummyConfig();
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    Authenticator authenticator(storage, clock, logger);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
+
+    bool result = session->sendWelcomeMessage();
+
+    TEST_ASSERT_FALSE(result);
+}
+
+void testHasPendingMessages() {
+
+    Storage storage(":memory:");
+    storage.initializeSchema();
+    SystemClock clock;
+    Config dummyConfig = createDummyConfig();
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    Authenticator authenticator(storage, clock, logger);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
+
+    TEST_ASSERT_FALSE(session->hasPendingMessages());
+}
+
+void testTrySendPendingMessageFails() {
+
+    Storage storage(":memory:");
+    storage.initializeSchema();
+    SystemClock clock;
+    Config dummyConfig = createDummyConfig();
+    Logger logger(storage, clock, std::cerr, dummyConfig);
+    Inventory inventory(storage, logger);
+    Authenticator authenticator(storage, clock, logger);
+    TrafficReporter trafficReporter;
+    SessionManager sessionManager(storage, logger, trafficReporter);
+    EventQueue eventQueue(10, logger);
+    UdpHandler udpHandler(-1, logger, sessionManager, trafficReporter, eventQueue);
+    auto session =
+        std::make_shared<clientSession>(-1, inventory, authenticator, logger, storage, "Some IP", sessionManager,
+                                        dummyConfig, trafficReporter, eventQueue, udpHandler);
+
+    bool result = session->trySendPendingMessage();
+
+    TEST_ASSERT_FALSE(result);
 }
