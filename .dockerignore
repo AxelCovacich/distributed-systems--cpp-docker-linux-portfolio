@@ -1,1 +1,3 @@
+mongo-cxx-driver/
 build/
+.git/

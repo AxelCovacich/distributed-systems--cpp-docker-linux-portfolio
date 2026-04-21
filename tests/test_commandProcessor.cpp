@@ -31,7 +31,7 @@ void testProcessCommandStatusAsJSON() {
     json request_object = json::parse(json_request);
     Config dummyConfig = createDummyConfig();
     Storage storage(":memory:");
-
+    storage.initializeSchema();
     SystemClock clock;
     Logger logger(storage, clock, std::cerr, dummyConfig);
     Inventory inventory(storage, logger);
@@ -53,6 +53,7 @@ void testProcessCommandEndAsJSON() {
     std::string json_request = "{\"command\": \"end\"}";
     json request_object = json::parse(json_request);
     Storage storage(":memory:");
+    storage.initializeSchema();
     Config dummyConfig = createDummyConfig();
     SystemClock clock;
     Logger logger(storage, clock, std::cerr, dummyConfig);
@@ -74,6 +75,7 @@ void testProcessCommandUnknownAsJSON() {
     std::string json_request = "{\"command\": \"unknown\"}";
     json request_object = json::parse(json_request);
     Storage storage(":memory:");
+    storage.initializeSchema();
     Config dummyConfig = createDummyConfig();
 
     SystemClock clock;
@@ -552,6 +554,13 @@ database:
 security:
     unlock_secret_phrase: "secret_phrase"
     block_time_seconds: 60
+http:
+    port: 8080
+    host: "0.0.0.0"
+MongoDB:
+    uri: "mongodb://localhost:27017"
+    database_name: "test_db"
+    collection_name: "test_collection"
 )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 
@@ -608,6 +617,13 @@ database:
 security:
     unlock_secret_phrase: "secret_phrase"
     block_time_seconds: 60
+http:
+    port: 8080
+    host: "0.0.0.0"
+MongoDB:
+    uri: "mongodb://localhost:27017"
+    database_name: "test_db"
+    collection_name: "test_collection"
 )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 
@@ -663,6 +679,13 @@ database:
 security:
     unlock_secret_phrase: "secret_phrase"
     block_time_seconds: 60
+http:
+    port: 8080
+    host: "0.0.0.0"
+MongoDB:
+    uri: "mongodb://localhost:27017"
+    database_name: "test_db"
+    collection_name: "test_collection"
 )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 

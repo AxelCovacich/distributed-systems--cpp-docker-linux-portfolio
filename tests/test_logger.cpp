@@ -137,7 +137,8 @@ void testOpenLogFileFailure() {
     Storage storage(":memory:");
     SystemClock clock;
     Logger logger(storage, clock, std::cerr, config);
-    bool result = logger.openLogFile("/root/forbidden_log.log"); // Assuming no permissions
+    bool result =
+        logger.openLogFile("/proc/test_no_exists/log.log"); // Trying to open a file in a non-writable directory
     TEST_ASSERT_FALSE(result);
 }
 
@@ -239,6 +240,13 @@ void testShouldRotateTrue() {
             logger:
                 max_log_size_mb: 10
                 log_path: "./var/logs/test_should_rotate.log"
+            http:
+                port: 8080
+                host: "0.0.0.0"
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
 
     Storage storage(":memory:");

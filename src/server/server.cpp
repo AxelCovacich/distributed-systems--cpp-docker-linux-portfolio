@@ -15,7 +15,6 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <sys/un.h>
-#include <thread>   // For jthread
 #include <unistd.h> // For close()
 #include <utility>
 
@@ -39,7 +38,7 @@ void signal_handler(int signum) {
 }
 
 Server::Server(const Config &config, const IClock &clock, Storage &storage, Logger &logger,
-               TrafficReporter &trafficReporter)
+               TrafficReporter &trafficReporter, HttpController &httpController)
     : m_tcpPort(config.getTcpPort())
     , m_udpPort(config.getUdpPort())
 
@@ -52,6 +51,7 @@ Server::Server(const Config &config, const IClock &clock, Storage &storage, Logg
     , m_storage(storage)
     , m_logger(logger)
     , m_trafficReporter(trafficReporter)
+    , m_httpController(httpController)
     , m_threadPool(THREAD_POOL_SIZE)
     , m_eventQueue(config.getQueueSize(), m_logger)
     , m_inventory(m_storage, m_logger)
@@ -66,6 +66,8 @@ Server::Server(const Config &config, const IClock &clock, Storage &storage, Logg
 }
 
 Server::~Server() {
+
+    m_httpController.stop();
 
     m_threadPool.stop();
     m_clientSessions.clear();
@@ -106,6 +108,7 @@ void Server::setupServer() {
         m_logger.log(LogLevel::INFO, "Server", "Default admin user created with username 'admin' and password 'admin'");
         std::cout << "Default admin user created.\n";
     }
+    m_httpThread = std::jthread([this]() { m_httpController.start(); });
 }
 
 void Server::run() {
@@ -218,13 +221,13 @@ void Server::setTCPConfig() {
     // Check if could bind on any of the given results, if not the config failed
     if (iterator == nullptr) {
         m_logger.log(LogLevel::ERROR, "Server", "Failed to bind to any address.");
-        throw std::runtime_error("Failed to bind\n");
+        throw std::runtime_error("Failed to bind TCP config\n");
     }
 
     // everything is ready to listen
     if (listen(m_serverTCPFD, m_config.getMaxClients()) < 0) {
         m_logger.log(LogLevel::ERROR, "Server", "Failed to listen on socket.");
-        throw std::runtime_error("Failed to listen\n");
+        throw std::runtime_error("Failed to listen TCP config\n");
     }
 
     // Add the server TCP socket to the epoll instance
@@ -269,7 +272,7 @@ void Server::setUDPConfig() {
     if (bind(m_serverUDPFD, udp_result->ai_addr, udp_result->ai_addrlen) < 0) {
 
         m_logger.log(LogLevel::ERROR, "Server", "Failed to bind to any address.");
-        throw std::runtime_error("Failed to bind");
+        throw std::runtime_error("Failed to bind UDP config\n");
     }
 
     freeaddrinfo(udp_result);

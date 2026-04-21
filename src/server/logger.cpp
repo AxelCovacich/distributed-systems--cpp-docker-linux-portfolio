@@ -68,7 +68,10 @@ void Logger::log(LogLevel level, const std::string &component, const std::string
     if (m_fileEnabled) {
         try {
             std::lock_guard<std::mutex> lock(m_fileMutex);
+            // clang-format off
             m_logFile << "[" << date << "]" << " [" << component << "]" << " [" << level_str << "] " << message;
+            // clang-format on
+
             if (clientId) {
                 m_logFile << " (client: " << *clientId << ")";
             }

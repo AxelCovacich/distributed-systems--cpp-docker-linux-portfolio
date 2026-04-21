@@ -1,11 +1,16 @@
 #include "config.hpp"
 #include "configValidator.hpp"
+#include "graph.hpp"
+#include "graphLoader.hpp"
+#include "httpController.hpp"
+#include "mongoRepository.hpp"
 #include "server.hpp"
 #include "storage.hpp"
 #include "trafficReporter.hpp"
 #include <csignal>
 #include <cstdlib> // For atoi
 #include <iostream>
+#include <mongocxx/instance.hpp>
 
 using namespace std;
 
@@ -44,18 +49,26 @@ int main(int argc, char *argv[]) {
         SystemClock clock;
         Storage storage(config.getDbPath());
         storage.initializeSchema();
-        Logger logger(storage, clock, std::cerr, config);
+        Logger logger(storage, clock, cerr, config);
         logger.openLogFile(config.getLogPath());
+
+        mongocxx::instance
+            instance{}; // Initialize the MongoDB driver (must be done before using any MongoDB functionality)
+        std::shared_ptr<IRepository> repo = std::make_shared<MongoRepository>(
+            config.getMongoUri(), config.getMongoDatabaseName(), config.getMongoCollectionName());
+        auto myGraph = make_shared<Graph>();
+        GraphLoader graphLoader(myGraph);
+        HttpController httpController(graphLoader, config.getHttpHost(), config.getHttpPort(), repo);
         logger.log(LogLevel::INFO, "Main", "Core services initialized.");
 
         // making a server object on the heap, controlled by smart pointer server
-        server = std::make_unique<Server>(config, clock, storage, logger, trafficReporter);
+        server = std::make_unique<Server>(config, clock, storage, logger, trafficReporter, httpController);
         logger.log(LogLevel::INFO, "Main", "Server successfully started. Running loop...");
-
+        cout << "  ✅ Server successfully started ✅ . Running loop...\n";
         server->run();
 
     } catch (const exception &e) {
-        std::cerr << "CRITICAL SERVER FAILURE: \n" << e.what();
+        std::cerr << " ❌ CRITICAL SERVER FAILURE ❌: " << e.what() << "\n";
         return 1;
     }
 

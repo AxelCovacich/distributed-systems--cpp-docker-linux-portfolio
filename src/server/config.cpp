@@ -17,6 +17,8 @@ Config::Config(const std::vector<std::string> &args) {
     databaseConfig();
     securityConfig();
     logConfig();
+    httpConfig();
+    mongoConfig();
 }
 
 // for testing purposes only
@@ -70,6 +72,47 @@ std::string Config::getMetricHostPort() const {
 
 std::string Config::getUnixSocketPath() const {
     return m_unixSocketPath;
+}
+
+std::string Config::getHttpHost() const {
+    return m_httpHost;
+}
+
+int Config::getHttpPort() const {
+    return m_httpPort;
+}
+
+std::string Config::getMongoUri() const {
+    return m_mongoUri;
+}
+
+std::string Config::getMongoDatabaseName() const {
+    return m_mongoDatabaseName;
+}
+
+std::string Config::getMongoCollectionName() const {
+    return m_mongoCollectionName;
+}
+
+void Config::httpConfig() {
+    if (!m_configNode["http"] || !m_configNode["http"]["port"] || !m_configNode["http"]["port"].IsScalar()) {
+        throw std::runtime_error("HTTP port in config file is not set or is not a valid number");
+    }
+    m_httpPort = m_configNode["http"]["port"].as<int>();
+    if (m_httpPort <= 0 || m_httpPort > MAX_PORT) {
+        throw std::runtime_error("HTTP port in config file must be a valid port number");
+    }
+
+    if (!m_configNode["http"]["host"] || !m_configNode["http"]["host"].IsScalar()) {
+        throw std::runtime_error("HTTP host in config file is not set or is not a valid string");
+    }
+    m_httpHost = m_configNode["http"]["host"].as<std::string>();
+
+    // check env for host, if empty use config file value, if env variable is set, it takes precedence over config file
+    const char *envHost = getenv("HTTP_HOST");
+    if (envHost != nullptr) {
+        m_httpHost = std::string(envHost);
+    }
 }
 
 void Config::logConfig() {
@@ -165,6 +208,39 @@ void Config::securityConfig() {
     m_blockTimeSeconds = m_configNode["security"]["block_time_seconds"].as<int>();
     if (m_blockTimeSeconds <= 0) {
         throw std::runtime_error("Block time seconds must be a positive greater than zero integer");
+    }
+}
+
+void Config::mongoConfig() {
+    const char *envUri = getenv("MONGO_URI");
+
+    if (!m_configNode["MongoDB"] || !m_configNode["MongoDB"]["uri"] || !m_configNode["MongoDB"]["uri"].IsScalar()) {
+        throw std::runtime_error("MongoDB URI is not set in config file");
+    }
+    m_mongoUri = m_configNode["MongoDB"]["uri"].as<std::string>();
+    if (m_mongoUri.empty()) {
+        throw std::runtime_error("MongoDB URI is not set in config file");
+    }
+
+    // if the environment variable MONGO_URI is set, it takes precedence over the value in the config file
+    if (envUri != nullptr) {
+        m_mongoUri = std::string(envUri);
+    }
+
+    if (!m_configNode["MongoDB"]["database_name"] || !m_configNode["MongoDB"]["database_name"].IsScalar()) {
+        throw std::runtime_error("MongoDB database name is not set in config file");
+    }
+    m_mongoDatabaseName = m_configNode["MongoDB"]["database_name"].as<std::string>();
+    if (m_mongoDatabaseName.empty()) {
+        throw std::runtime_error("MongoDB database name is not set in config file");
+    }
+
+    if (!m_configNode["MongoDB"]["collection_name"] || !m_configNode["MongoDB"]["collection_name"].IsScalar()) {
+        throw std::runtime_error("MongoDB collection name is not set in config file");
+    }
+    m_mongoCollectionName = m_configNode["MongoDB"]["collection_name"].as<std::string>();
+    if (m_mongoCollectionName.empty()) {
+        throw std::runtime_error("MongoDB collection name is not set in config file");
     }
 }
 

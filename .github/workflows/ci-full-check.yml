@@ -17,28 +17,18 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      CMAKE_PREFIX_PATH: ${{ github.workspace }}/deps
+    container:
+      image: axelcova/server-so2-build:v1
+    
+      options: --user root
 
     steps:
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install dependencies
-        uses: awalsh128/cache-apt-pkgs-action@latest
-        with:
-          packages: doxygen gcovr lcov cppcheck graphviz clang-format valgrind bc clang-tidy
-          version: 1.0
-
-      - name: Install prometheus-cpp
-        run: |
-          git clone https://github.com/jupp0r/prometheus-cpp.git
-          cd prometheus-cpp
-          git submodule update --init --recursive
-          mkdir _build && cd _build
-          cmake .. -DBUILD_SHARED_LIBS=ON -DENABLE_PUSH=OFF -DENABLE_COMPRESSION=OFF -DCMAKE_INSTALL_PREFIX=${GITHUB_WORKSPACE}/deps
-          cmake --build . --parallel 4
-          cmake --install .
+      - name: Fix Git safe directory
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Build project
         uses: ./.github/actions/build

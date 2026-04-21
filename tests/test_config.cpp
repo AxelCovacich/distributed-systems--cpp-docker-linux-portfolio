@@ -26,12 +26,25 @@ void testConfigLoadsPortFromYaml() {
             logger:
                 max_log_size_mb: 10
                 log_path: "./var/logs/server.log"
+
+            http:
+                port: 8080
+                host: "0.0.0.0"
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 
     Config config(args);
 
     TEST_ASSERT_EQUAL_INT(9999, config.getTcpPort());
+    TEST_ASSERT_EQUAL_STRING("0.0.0.0", config.getHttpHost().c_str());
+    TEST_ASSERT_EQUAL_INT(8080, config.getHttpPort());
+    TEST_ASSERT_EQUAL_STRING("mongodb://localhost:27017", config.getMongoUri().c_str());
+    TEST_ASSERT_EQUAL_STRING("test_db", config.getMongoDatabaseName().c_str());
+    TEST_ASSERT_EQUAL_STRING("test_collection", config.getMongoCollectionName().c_str());
 
     remove("./temp_config.yaml");
 }
@@ -57,6 +70,13 @@ void testConfigPrioritizesCliArgumentOverYaml() {
             logger:
                 max_log_size_mb: 10
                 log_path: "./var/logs/server.log"
+            http:
+                port: 8080
+                host: "0.0.0.0"
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml", "8080"};
 
@@ -91,6 +111,13 @@ void testConfigPrioritizesEnvVariableOverYaml() {
             logger:
                 max_log_size_mb: 10
                 log_path: "./var/logs/server.log"
+            http:
+                port: 8080
+                host: "0.0.0.0"
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 
@@ -125,6 +152,13 @@ void testConfigLoadsdbPathFromYaml() {
             logger:
                 max_log_size_mb: 10
                 log_path: "./var/logs/server.log"
+            http:
+                port: 8080
+                host: "0.0.0.0"
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 
@@ -156,6 +190,13 @@ void testConfigSecretPhraseFromYaml() {
             logger:
                 max_log_size_mb: 10
                 log_path: "./var/logs/server.log"
+            http:
+                port: 8080
+                host: "0.0.0.0"
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 
@@ -186,6 +227,13 @@ void testConfigPrioritizesCliArgumentsTcpAndUdp() {
             logger:
                 max_log_size_mb: 10
                 log_path: "./var/logs/server.log"
+            http:
+                port: 8080
+                host: "0.0.0.0"
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml", "8080", "8081"};
 
@@ -217,6 +265,13 @@ void testConfigFailsOnInvalidPortInYaml() {
             logger:
                 max_log_size_mb: 10
                 log_path: "./var/logs/server.log"
+            http:
+                port: 8080
+                host: "0.0.0.0"
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 
@@ -248,6 +303,13 @@ void testConfigFailsOnInvalidEnvPort() {
             logger:
                 max_log_size_mb: 10
                 log_path: "./var/logs/server.log"
+            http:
+                port: 8080
+                host: "0.0.0.0"
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 
@@ -285,6 +347,13 @@ void testConfigCliArgumentHasPriorityOverEnv() {
             logger:
                 max_log_size_mb: 10
                 log_path: "./var/logs/server.log"
+            http:
+                port: 8080
+                host: "0.0.0.0"
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml", "8080"};
 
@@ -313,6 +382,13 @@ void testConfigFailsOnMissingDbPathInYaml() {
             logger:
                 max_log_size_mb: 10
                 log_path: "./var/logs/server.log"
+            http:
+                port: 8080
+                host: "0.0.0.0"
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 
@@ -347,6 +423,13 @@ void testConfigFailsOnMissingSecretPhraseInYaml() {
             logger:
                 max_log_size_mb: 10
                 log_path: "./var/logs/server.log"
+            http:
+                port: 8080
+                host: "0.0.0.0"
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
 
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
@@ -391,6 +474,13 @@ void testConfigFailsOnNonExistentQueueSize() {
                 max_unix_connections: 5
                 metric_host_port: "localhost:8081"
                 unix_socket_path: "/tmp/server_test.sock"
+            http:
+                port: 8080
+                host: "0.0.0.0"
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
     const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
 

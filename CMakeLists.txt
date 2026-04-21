@@ -87,6 +87,10 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib) # for .a libs
 # --- Dependencies ---
 find_package(ZLIB REQUIRED)
 
+# --- MongoDB ---
+find_package(bsoncxx REQUIRED)
+find_package(mongocxx REQUIRED)
+
 # --- YAML Configuration Library ---
 
 FetchContent_Declare(
@@ -158,6 +162,16 @@ add_custom_target(
     COMMENT "Checking and installing Python dependencies"
 )
 
+# --- cpp-httlib ---
+
+FetchContent_Declare(
+  httplib
+  GIT_REPOSITORY https://github.com/yhirose/cpp-httplib.git
+  GIT_TAG        v0.41.0
+)
+
+FetchContent_MakeAvailable(httplib)
+
 # --- Library Definitions ---
 
 # 1. ServerLib
@@ -181,6 +195,10 @@ target_sources(ServerLib PRIVATE
     src/server/trafficReporter.cpp
     src/server/eventQueue.cpp
     src/server/threadPool.cpp
+    src/server/graph.cpp
+    src/server/graphLoader.cpp
+    src/server/httpController.cpp
+    src/server/mongoRepository.cpp
 )
 
 # Add the path to ServerLib's PUBLIC headers
@@ -189,8 +207,8 @@ target_include_directories(ServerLib PUBLIC
 )
 
 target_link_libraries(ServerLib PUBLIC nlohmann_json::nlohmann_json)
-target_link_libraries(ServerLib PUBLIC SQLiteCpp bcrypt yaml-cpp)
-target_link_libraries(ServerLib PRIVATE ZLIB::ZLIB)
+target_link_libraries(ServerLib PUBLIC SQLiteCpp bcrypt yaml-cpp httplib mongo::bsoncxx_shared mongo::mongocxx_shared)
+target_link_libraries(ServerLib PRIVATE ZLIB::ZLIB )
 if(TARGET prometheus-cpp::core AND TARGET prometheus-cpp::pull)
   message(STATUS "prometheus-cpp targets found. Linking to ServerLib")
   target_link_libraries(ServerLib PUBLIC prometheus-cpp::core prometheus-cpp::pull)

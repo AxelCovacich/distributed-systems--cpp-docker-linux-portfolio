@@ -45,6 +45,14 @@ target_link_libraries(test_all PRIVATE
   ClientLib
 )
 
+#
+target_compile_definitions(test_all PRIVATE UNITY_INCLUDE_DOUBLE)
+
+# optional
+if(TARGET unity)
+    target_compile_definitions(unity PUBLIC UNITY_INCLUDE_DOUBLE)
+endif()
+
 # 8) Register the single test with CTest
 add_test(NAME test_all COMMAND test_all)
 

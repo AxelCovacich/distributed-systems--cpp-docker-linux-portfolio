@@ -37,11 +37,18 @@ class Config {
     std::string getSecretPhrase() const;
     std::string getMetricHostPort() const;
     std::string getUnixSocketPath() const;
+    std::string getHttpHost() const;
+    int getHttpPort() const;
+    std::string getMongoUri() const;
+    std::string getMongoDatabaseName() const;
+    std::string getMongoCollectionName() const;
 
     void logConfig();
     void serverConfig(const std::vector<std::string> &args);
     void databaseConfig();
     void securityConfig();
+    void httpConfig();
+    void mongoConfig();
 
   private:
     YAML::Node m_configNode;
@@ -57,6 +64,11 @@ class Config {
     std::string m_dbPath;
     std::string m_secretPhrase;
     std::string m_unixSocketPath;
+    std::string m_httpHost;
+    int m_httpPort;
+    std::string m_mongoUri;
+    std::string m_mongoDatabaseName;
+    std::string m_mongoCollectionName;
 
     void validatePort(const std::vector<std::string> &args);
 };

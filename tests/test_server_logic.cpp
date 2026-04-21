@@ -1,4 +1,7 @@
 #include "config.hpp"
+#include "graph.hpp"
+#include "graphLoader.hpp"
+#include "httpController.hpp"
 #include "server.hpp"
 #include "sessionManager.hpp"
 #include "test_helper.hpp"
@@ -36,6 +39,15 @@ void testServerConstructorFailsOnPrivilegedPort() {
             logger:
                 max_log_size_mb: 10
                 log_path: "./var/logs/server.log"
+
+            http:
+                port: 8080
+                host: "0.0.0.0"
+
+            MongoDB:
+                uri: "mongodb://localhost:27017"
+                database_name: "test_db"
+                collection_name: "test_collection"
             )");
 
         const std::vector<std::string> args = {"./server", "./temp_config.yaml"};
@@ -43,11 +55,18 @@ void testServerConstructorFailsOnPrivilegedPort() {
         std::cout << "max_log_size_mb: " << config.getMaxLogSize() << "\n";
         SystemClock clock;
         Storage storage(":memory:");
+        storage.initializeSchema();
         Logger logger(storage, clock, std::cerr, config);
         TrafficReporter trafficReporter;
-        Server s(config, clock, storage, logger, trafficReporter);
+        auto myGraph = make_shared<Graph>();
+        GraphLoader graphLoader(myGraph);
+        HttpController httpController(graphLoader, config.getHttpHost(), config.getHttpPort(), nullptr);
+        Server s(config, clock, storage, logger, trafficReporter, httpController);
+        Server secondServer(config, clock, storage, logger, trafficReporter,
+                            httpController); // should fail because the first server is already bound to the port
 
         TEST_FAIL_MESSAGE("Expected std::runtime_error, but no exception was thrown.");
+        remove("temp_config.yaml");
 
     } catch (const std::runtime_error &e) {
         cout << "\n--- DEBUG INFO ---\n";
@@ -59,7 +78,6 @@ void testServerConstructorFailsOnPrivilegedPort() {
 
         TEST_FAIL_MESSAGE("Expected std::runtime_error, but a different exception was thrown.");
     }
-    remove("temp_config.yaml");
 }
 
 void testGetClientIpIpv4() {

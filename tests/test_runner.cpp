@@ -227,6 +227,20 @@ void testTrySendPendingMessageFails();
 void testRegisterNewClientSuccessfully();
 void testRegisterNewClientMissingFields();
 void testRegisterNewClientNotAdminUser();
+// graph
+void testGetEdgeTypeModifiers();
+void testGetEdgeConditionsModifiers();
+void testAddNode();
+void testAddEdge();
+void testAddEdgeWithNonExistentNodes();
+// graph loader
+void testLoadFromRawString();
+void testLoadFromRawStringDuplicateNodeID();
+void testLoadFromRawStringSelfLoopFails();
+void testLoadFromRawStringMultipleNodes();
+// httpcontroller
+void testPostMap();
+void testPostMapFails();
 
 /**
  * @brief Runs all the tests.
@@ -445,5 +459,19 @@ int main() {
     RUN_TEST(test_build_json_register_user_missing_fields);
     RUN_TEST(test_build_json_unlock_client_success);
     RUN_TEST(test_build_json_unlock_client_missing_fields);
+
+    RUN_TEST(testGetEdgeTypeModifiers);
+    RUN_TEST(testGetEdgeConditionsModifiers);
+    RUN_TEST(testAddNode);
+    RUN_TEST(testAddEdge);
+    RUN_TEST(testAddEdgeWithNonExistentNodes);
+
+    RUN_TEST(testLoadFromRawString);
+    RUN_TEST(testLoadFromRawStringDuplicateNodeID);
+    RUN_TEST(testLoadFromRawStringSelfLoopFails);
+    RUN_TEST(testLoadFromRawStringMultipleNodes);
+
+    RUN_TEST(testPostMap);
+    RUN_TEST(testPostMapFails);
     return UNITY_END();
 }

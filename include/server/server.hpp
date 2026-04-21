@@ -6,6 +6,7 @@
 #include "clientSession.hpp"
 #include "config.hpp"
 #include "eventQueue.hpp"
+#include "httpController.hpp"
 #include "inventory.hpp"
 #include "ipcHandler.hpp"
 #include "logger.hpp"
@@ -14,6 +15,7 @@
 #include "trafficReporter.hpp"
 #include "udpHandler.hpp"
 #include <string>
+#include <thread>
 #include <utility>
 
 #define BUFFER_SIZE 256
@@ -38,10 +40,11 @@ class Server {
      * @param authenticator A reference to the authentication module.
      * @param logger A reference to the logging module.
      * @param trafficReporter A reference to the traffic reporting module.
+     * @param httpController A reference to the HTTP controller for handling POST requests.
      * @throw std::exception if a critical setup step fails (e.g., socket bind, DB open).
      */
     Server(const Config &config, const IClock &clock, Storage &storage, Logger &logger,
-           TrafficReporter &trafficReporter);
+           TrafficReporter &trafficReporter, HttpController &httpController);
 
     /**
      * @brief Destroys the Server object.
@@ -80,7 +83,7 @@ class Server {
     Storage &m_storage;
     Logger &m_logger;
     TrafficReporter &m_trafficReporter;
-
+    HttpController &m_httpController;
     ThreadPool m_threadPool;
     EventQueue m_eventQueue;
     Inventory m_inventory;
@@ -89,6 +92,9 @@ class Server {
     UdpHandler m_udpHandler;
     AlertManager m_alert;
     IpcHandler m_ipcHandler;
+
+    std::jthread m_httpThread;
+
     /**
      * @brief Sets up the server's listening socket.
      * * Performs the socket(), bind(), and listen() sequence.

@@ -38,7 +38,11 @@ sonarqube_extensions/
 postgresql/
 postgresql_data/
 .scannerwork/
+mongo-cxx-driver/
 CDashSummary.log
+
+etc/NodeSamplesJson.txt
+
 
 #sql db
 *.sqlite3

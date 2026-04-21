@@ -19,11 +19,21 @@ inline Config createDummyConfig() {
         logger:
             max_log_size_mb: 10
             log_path: "./var/logs/server.log"
+
         database:
             path: ":memory:"
+
         security:
             unlock_secret_phrase: "dummy_phrase"
             block_time_seconds: 900
+            
+        http:
+            port: 8080
+            host: "0.0.0.0"
+        MongoDB:
+            uri: "mongodb://localhost:27017"
+            database_name: "test_db"
+            collection_name: "test_collection"
     )");
     Config cfg(dummyNode);
     cfg.securityConfig();

@@ -1,11 +1,12 @@
-version: '3.8'
 services:
   galileo-server:
     build: .
+    container_name: cpp_server
     ports:
       - "${TCP_PORT:-8888}:${TCP_PORT:-8888}"
       - "${UDP_PORT:-8888}:${UDP_PORT:-8888}/udp"
       - "8086:8086"
+      - "8080:8080"
     volumes:
       - galileo-db:/Last_of_Us_System/var/lib
       - galileo-logs:/Last_of_Us_System/var/logs
@@ -14,6 +15,10 @@ services:
       - CONFIG_PATH=${CONFIG_PATH:-./etc/config.yaml}
       - TCP_PORT=${TCP_PORT:-8888}
       - UDP_PORT=${UDP_PORT:-8888}
+      - MONGO_URI=mongodb://mongo_db:27017
+      - HTTP_HOST=0.0.0.0
+    depends_on:
+      - database
     command: ["stdbuf", "-oL", "build/bin/server", "${CONFIG_PATH:-./etc/config.yaml}", "${TCP_PORT:-8888}", "${UDP_PORT:-8888}"]
   galileo-client:
     build: .
@@ -37,8 +42,16 @@ services:
     image: grafana/grafana
     ports:
       - "3001:3000"
+  database:
+      image: mongo:latest
+      container_name: mongo_db
+      ports:
+        - "27017:27017"
+      volumes:
+        - mongo_data:/data/db
 
 volumes:
   galileo-db:
   galileo-logs:
   galileo-backup:
+  mongo_data:
