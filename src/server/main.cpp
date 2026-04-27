@@ -1,3 +1,4 @@
+#include "algorithms.hpp"
 #include "config.hpp"
 #include "configValidator.hpp"
 #include "graph.hpp"
@@ -58,11 +59,13 @@ int main(int argc, char *argv[]) {
             config.getMongoUri(), config.getMongoDatabaseName(), config.getMongoCollectionName());
         auto myGraph = make_shared<Graph>();
         GraphLoader graphLoader(myGraph);
-        HttpController httpController(graphLoader, config.getHttpHost(), config.getHttpPort(), repo);
+        std::shared_ptr<Algorithms> algorithms = std::make_shared<Algorithms>(move(myGraph));
+        auto httpController = std::make_unique<HttpController>(graphLoader, config.getHttpHost(), config.getHttpPort(),
+                                                               move(repo), algorithms);
         logger.log(LogLevel::INFO, "Main", "Core services initialized.");
 
         // making a server object on the heap, controlled by smart pointer server
-        server = std::make_unique<Server>(config, clock, storage, logger, trafficReporter, httpController);
+        server = std::make_unique<Server>(config, clock, storage, logger, trafficReporter, move(httpController));
         logger.log(LogLevel::INFO, "Main", "Server successfully started. Running loop...");
         cout << "  ✅ Server successfully started ✅ . Running loop...\n";
         server->run();

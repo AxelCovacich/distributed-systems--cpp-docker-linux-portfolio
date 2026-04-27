@@ -60,6 +60,8 @@ LoadResult GraphLoader::loadFromRawString(const std::string &rawString) {
                              nodeJson.at("is_secure").get<bool>(), nodeJson.at("is_active").get<bool>(),
                              nodeJson.at("schema").at("version").get<double>());
 
+            // Add edges for the current node
+            // If node is sink, it won't have connections, so it will not enter this loop (json must be [])
             for (const auto &connection : nodeJson.at("connections")) {
 
                 std::vector<ConnectionCondition> connectionConditions;

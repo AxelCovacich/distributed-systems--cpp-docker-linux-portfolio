@@ -1,6 +1,7 @@
 #ifndef HTPPCONTROLLER_HPP
 #define HTPPCONTROLLER_HPP
 
+#include "algorithms.hpp"
 #include "graphLoader.hpp"
 #include "httplib.h"
 #include "mongoRepository.hpp"
@@ -12,8 +13,10 @@ class HttpController {
      * @param host The host address to listen on.
      * @param port The port to listen on.
      * @param mongoRepo A shared pointer to a MongoRepository instance that will be used to interact with the MongoDB.
+     * @param algorithms A reference to an Algorithms instance that will be used to execute graph algorithms.
      */
-    HttpController(GraphLoader &loader, const std::string &host, int port, std::shared_ptr<IRepository> mongoRepo);
+    HttpController(GraphLoader &loader, const std::string &host, int port, std::shared_ptr<IRepository> mongoRepo,
+                   std::shared_ptr<Algorithms> algorithms);
 
     /** @brief Manages the http requests to execute graph operations.
      */
@@ -43,6 +46,7 @@ class HttpController {
     std::string m_host;
     int m_port;
     std::shared_ptr<IRepository> m_repo;
+    std::shared_ptr<Algorithms> m_algorithms;
 };
 
 #endif // HTPPCONTROLLER_HPP

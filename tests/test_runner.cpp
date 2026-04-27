@@ -241,6 +241,13 @@ void testLoadFromRawStringMultipleNodes();
 // httpcontroller
 void testPostMap();
 void testPostMapFails();
+// algorithms
+void testBellmanFordSuccess();
+void testBellmanFordInvalidSource();
+void testBellmanFordNotEnoughNodes();
+void testBellmanFordNoValidEdges();
+void testBellmanFordMultipleNodes();
+void testBellmanFordNegativeCycle();
 
 /**
  * @brief Runs all the tests.
@@ -473,5 +480,12 @@ int main() {
 
     RUN_TEST(testPostMap);
     RUN_TEST(testPostMapFails);
+    // algorithms
+    RUN_TEST(testBellmanFordSuccess);
+    RUN_TEST(testBellmanFordInvalidSource);
+    RUN_TEST(testBellmanFordNotEnoughNodes);
+    RUN_TEST(testBellmanFordNoValidEdges);
+    RUN_TEST(testBellmanFordMultipleNodes);
+    RUN_TEST(testBellmanFordNegativeCycle);
     return UNITY_END();
 }

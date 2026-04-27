@@ -1,11 +1,12 @@
 #include "httpController.hpp"
 
 HttpController::HttpController(GraphLoader &loader, const std::string &host, int port,
-                               std::shared_ptr<IRepository> mongoRepo)
+                               std::shared_ptr<IRepository> mongoRepo, std::shared_ptr<Algorithms> algorithms)
     : m_mapLoader(loader)
     , m_host(host)
     , m_port(port)
-    , m_repo(std::move(mongoRepo)) {
+    , m_repo(std::move(mongoRepo))
+    , m_algorithms(std::move(algorithms)) {
 
     graphActions();
 }
@@ -46,13 +47,31 @@ void HttpController::handlePostMap(const httplib::Request &req, httplib::Respons
 void HttpController::handleRunBellmanFord(const httplib::Request &req, httplib::Response &res) {
 
     try {
-        // call algorithm here later
-        // testing dummy repo result
-        nlohmann::json dummy_result = {
-            {"algorithm", "Bellman-Ford"}, {"status", "success"}, {"data", {1, 2, 3, 4, 5}}, {"timestamp", 1713216000}};
-        m_repo->saveResult(dummy_result);
+        nlohmann::json sourceNodeJson = nlohmann::json::parse(req.body);
+        if (sourceNodeJson.find("sourceNode") == sourceNodeJson.end() || !sourceNodeJson["sourceNode"].is_string()) {
+            throw std::runtime_error("Invalid request body: 'sourceNode' field is missing or not a string");
+        }
+        std::string sourceNode = sourceNodeJson["sourceNode"];
+
+        Result results = m_algorithms->runBellmanFord(sourceNode);
+
+        nlohmann::json jsonResult = {{"algorithm", "Bellman-Ford"},
+                                     {"status", results.success ? "success" : "failure"},
+                                     {"source_node", results.sourceNode},
+                                     {"distances", results.distances},
+                                     {"execution_time_ms", results.executionTime},
+                                     {"timestamp", results.timeStamp},
+                                     {"error_message", results.errorMessage},
+                                     {"nodes_processed", results.numberOfNodes},
+                                     {"edges_processed", results.numberOfEdges}};
+
+        m_repo->saveResult(jsonResult);
         res.status = 200;
-        res.set_content("Request processed and result saved successfully", "application/json");
+        if (results.success) {
+            res.set_content("Request processed and result saved successfully", "application/json");
+        } else {
+            res.set_content(std::string("Error executing algorithm: ") + results.errorMessage, "application/json");
+        }
 
     } catch (const std::exception &e) {
         res.status = 500;
@@ -97,7 +116,7 @@ void HttpController::handleRunKaufmannMalgrange(const httplib::Request &req, htt
     }
 }
 
-void HttpController::handleGetResults(const httplib::Request &req, httplib::Response &res) {
+void HttpController::handleGetResults(const httplib::Request & /*req*/, httplib::Response &res) {
     try {
         auto history = m_repo->getHistory();
         res.status = 200;

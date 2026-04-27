@@ -2,6 +2,7 @@
 #define GRAPH_HPP
 
 #include <mutex>
+#include <optional>
 #include <shared_mutex>
 #include <string>
 #include <unordered_map>
@@ -24,6 +25,7 @@ struct Edge {
     ConnectionType connection_type;
     std::vector<ConnectionCondition> connection_conditions;
     double base_weight; // Base weight for the connection, which can be modified based on conditions
+    double edge_weight; // Calculated weight for the edge based on type and conditions
 
     // Constructor to initialize an edge with the given parameters
     Edge(size_t targetNodeId, ConnectionType type, const std::vector<ConnectionCondition> &conditions, double weight)
@@ -56,7 +58,7 @@ struct Node {
 
     // Method to update the node information and mark it as initialized
     void updateNode(const std::string &name, NodeType type, const std::string &description, const NodeLocation &loc,
-                    const std::vector<std::string> &tags, bool secure, bool active, double version) {
+                    const std::vector<std::string> &tags, bool secure, bool active, double ver) {
         this->node_name = name;
         this->node_type = type;
         this->node_description = description;
@@ -64,7 +66,7 @@ struct Node {
         this->node_tags = tags;
         this->is_secure = secure;
         this->is_active = active;
-        this->version = version;
+        this->version = ver;
         this->is_initialized = true; // Mark the node as initialized after updating its information
     }
 };
@@ -156,6 +158,12 @@ class Graph {
      */
     const Edge *getEdge(size_t sourceIndex, size_t targetIndex) const;
 
+    /** @brief Get the index of a node by its ID.
+     * @param node_id The ID of the node to find.
+     * @return The index of the node if it exists, or a special value (e.g., -1) if it does not exist.
+     */
+    std::optional<size_t> getNodeIndexByID(const std::string &node_id) const;
+
   private:
     std::vector<Node> m_nodes;                           // Vector to store nodes in the graph
     std::unordered_map<std::string, size_t> m_nodeIdMap; // Map of node_id string to size_t for quick lookups
@@ -167,6 +175,9 @@ class Graph {
      * @return The index of the node.
      */
     size_t getOrCreateNodeIndex(const std::string &node_id);
+
+    static double calculateEdgeWeight(ConnectionType connectionType, const std::vector<ConnectionCondition> &conditions,
+                                      double baseWeight);
 };
 
 #endif // GRAPH_HPP

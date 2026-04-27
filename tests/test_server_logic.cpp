@@ -60,10 +60,14 @@ void testServerConstructorFailsOnPrivilegedPort() {
         TrafficReporter trafficReporter;
         auto myGraph = make_shared<Graph>();
         GraphLoader graphLoader(myGraph);
-        HttpController httpController(graphLoader, config.getHttpHost(), config.getHttpPort(), nullptr);
-        Server s(config, clock, storage, logger, trafficReporter, httpController);
+        auto algorithms = std::make_shared<Algorithms>(myGraph);
+        auto httpController = std::make_unique<HttpController>(graphLoader, config.getHttpHost(), config.getHttpPort(),
+                                                               nullptr, algorithms);
+        auto httpController1 = std::make_unique<HttpController>(graphLoader, config.getHttpHost(), config.getHttpPort(),
+                                                                nullptr, algorithms);
+        Server s(config, clock, storage, logger, trafficReporter, move(httpController));
         Server secondServer(config, clock, storage, logger, trafficReporter,
-                            httpController); // should fail because the first server is already bound to the port
+                            move(httpController1)); // should fail because the first server is already bound to the port
 
         TEST_FAIL_MESSAGE("Expected std::runtime_error, but no exception was thrown.");
         remove("temp_config.yaml");

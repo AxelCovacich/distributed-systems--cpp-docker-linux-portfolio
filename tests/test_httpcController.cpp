@@ -1,4 +1,5 @@
 #include "MockRepository.hpp"
+#include "algorithms.hpp"
 #include "graph.hpp"
 #include "graphLoader.hpp"
 #include "httpController.hpp"
@@ -11,7 +12,8 @@ void testPostMap() {
     auto mockRepo = std::make_shared<MockRepository>();
     auto myGraph = std::make_shared<Graph>();
     GraphLoader graphLoader(myGraph);
-    HttpController httpController(graphLoader, "localhost", 8080, mockRepo);
+    auto algorithms = std::make_shared<Algorithms>(myGraph);
+    HttpController httpController(graphLoader, "localhost", 8080, mockRepo, algorithms);
     httplib::Request req;
 
     req.body = R"({
@@ -52,7 +54,8 @@ void testPostMapFails() {
     auto mockRepo = std::make_shared<MockRepository>();
     auto myGraph = std::make_shared<Graph>();
     GraphLoader graphLoader(myGraph);
-    HttpController httpController(graphLoader, "localhost", 8080, mockRepo);
+    auto algorithms = std::make_shared<Algorithms>(myGraph);
+    HttpController httpController(graphLoader, "localhost", 8080, mockRepo, algorithms);
     httplib::Request req;
 
     req.body = R"({
@@ -88,7 +91,8 @@ void testGetResults() {
     auto mockRepo = std::make_shared<MockRepository>();
     auto myGraph = std::make_shared<Graph>();
     GraphLoader graphLoader(myGraph);
-    HttpController httpController(graphLoader, "localhost", 8080, mockRepo);
+    auto algorithms = std::make_shared<Algorithms>(myGraph);
+    HttpController httpController(graphLoader, "localhost", 8080, mockRepo, algorithms);
     httplib::Request req;
     httplib::Response res;
 

@@ -44,7 +44,7 @@ class Server {
      * @throw std::exception if a critical setup step fails (e.g., socket bind, DB open).
      */
     Server(const Config &config, const IClock &clock, Storage &storage, Logger &logger,
-           TrafficReporter &trafficReporter, HttpController &httpController);
+           TrafficReporter &trafficReporter, std::unique_ptr<HttpController> httpController);
 
     /**
      * @brief Destroys the Server object.
@@ -83,7 +83,6 @@ class Server {
     Storage &m_storage;
     Logger &m_logger;
     TrafficReporter &m_trafficReporter;
-    HttpController &m_httpController;
     ThreadPool m_threadPool;
     EventQueue m_eventQueue;
     Inventory m_inventory;
@@ -94,6 +93,7 @@ class Server {
     IpcHandler m_ipcHandler;
 
     std::jthread m_httpThread;
+    std::unique_ptr<HttpController> m_httpController;
 
     /**
      * @brief Sets up the server's listening socket.

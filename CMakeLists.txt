@@ -199,6 +199,7 @@ target_sources(ServerLib PRIVATE
     src/server/graphLoader.cpp
     src/server/httpController.cpp
     src/server/mongoRepository.cpp
+    src/server/algorithms.cpp
 )
 
 # Add the path to ServerLib's PUBLIC headers

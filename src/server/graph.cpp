@@ -17,6 +17,7 @@ void Graph::addEdge(const std::string &sourceNodeId, const std::string &targetNo
     size_t sourceNodeIdIndex = getOrCreateNodeIndex(sourceNodeId);
     size_t targetNodeIdIndex = getOrCreateNodeIndex(targetNodeId);
     Edge newEdge(targetNodeIdIndex, connectionType, conditions, baseWeight);
+    newEdge.edge_weight = calculateEdgeWeight(connectionType, conditions, baseWeight);
     m_nodes[sourceNodeIdIndex].connections.push_back(newEdge);
 }
 
@@ -122,4 +123,23 @@ const Edge *Graph::getEdge(size_t sourceIndex, size_t targetIndex) const {
         }
     }
     return nullptr;
+}
+
+double Graph::calculateEdgeWeight(ConnectionType connectionType, const std::vector<ConnectionCondition> &conditions,
+                                  double baseWeight) {
+    double modifiers = 0;
+    for (const auto &condition : conditions) {
+        modifiers += (getModifierForCondition(condition)); // Apply condition modifiers additively
+    }
+
+    return baseWeight * getModifierForType(connectionType) * (1 + modifiers); // Final weight calculation
+}
+
+std::optional<size_t> Graph::getNodeIndexByID(const std::string &node_id) const {
+    std::shared_lock lock(m_mutex); // Acquire read lock for accessing the graph
+    auto it = m_nodeIdMap.find(node_id);
+    if (it != m_nodeIdMap.end()) {
+        return it->second;
+    }
+    return std::nullopt; // Return std::nullopt if the node does not exist
 }

@@ -38,10 +38,9 @@ void signal_handler(int signum) {
 }
 
 Server::Server(const Config &config, const IClock &clock, Storage &storage, Logger &logger,
-               TrafficReporter &trafficReporter, HttpController &httpController)
+               TrafficReporter &trafficReporter, std::unique_ptr<HttpController> httpController)
     : m_tcpPort(config.getTcpPort())
     , m_udpPort(config.getUdpPort())
-
     , m_serverTCPFD(-1)
     , m_serverUDPFD(-1)
     , m_serverUnixFD(-1)
@@ -51,7 +50,6 @@ Server::Server(const Config &config, const IClock &clock, Storage &storage, Logg
     , m_storage(storage)
     , m_logger(logger)
     , m_trafficReporter(trafficReporter)
-    , m_httpController(httpController)
     , m_threadPool(THREAD_POOL_SIZE)
     , m_eventQueue(config.getQueueSize(), m_logger)
     , m_inventory(m_storage, m_logger)
@@ -59,7 +57,8 @@ Server::Server(const Config &config, const IClock &clock, Storage &storage, Logg
     , m_sessionManager(m_storage, m_logger, m_trafficReporter)
     , m_udpHandler(m_serverUDPFD, m_logger, m_sessionManager, m_trafficReporter, m_eventQueue)
     , m_alert(m_logger, m_sessionManager, m_udpHandler)
-    , m_ipcHandler(m_logger, m_alert, m_trafficReporter) {
+    , m_ipcHandler(m_logger, m_alert, m_trafficReporter)
+    , m_httpController(std::move(httpController)) {
 
     setupServer();
     m_trafficReporter.startPrometheusExposer(config.getMetricHostPort());
@@ -67,7 +66,7 @@ Server::Server(const Config &config, const IClock &clock, Storage &storage, Logg
 
 Server::~Server() {
 
-    m_httpController.stop();
+    m_httpController->stop();
 
     m_threadPool.stop();
     m_clientSessions.clear();
@@ -108,7 +107,7 @@ void Server::setupServer() {
         m_logger.log(LogLevel::INFO, "Server", "Default admin user created with username 'admin' and password 'admin'");
         std::cout << "Default admin user created.\n";
     }
-    m_httpThread = std::jthread([this]() { m_httpController.start(); });
+    m_httpThread = std::jthread([this]() { m_httpController->start(); });
 }
 
 void Server::run() {

@@ -1,4 +1,3 @@
-#define UNITY_INCLUDE_DOUBLE
 #include "graph.hpp"
 #include "unity.h"
 
