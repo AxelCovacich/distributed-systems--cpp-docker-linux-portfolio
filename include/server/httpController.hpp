@@ -18,6 +18,8 @@ class HttpController {
     HttpController(GraphLoader &loader, const std::string &host, int port, std::shared_ptr<IRepository> mongoRepo,
                    std::shared_ptr<Algorithms> algorithms);
 
+    ~HttpController();
+
     /** @brief Manages the http requests to execute graph operations.
      */
     void graphActions();

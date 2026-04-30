@@ -27,6 +27,8 @@ class MongoRepository : public IRepository {
 
     nlohmann::json getHistory() override;
 
+    ~MongoRepository();
+
   private:
     mongocxx::client m_client;
     mongocxx::collection m_collection;

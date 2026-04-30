@@ -24,8 +24,9 @@ struct Edge {
     size_t target_node_id; // ID of the target node. size_t to faster lookups in the graph
     ConnectionType connection_type;
     std::vector<ConnectionCondition> connection_conditions;
-    double base_weight; // Base weight for the connection, which can be modified based on conditions
-    double edge_weight; // Calculated weight for the edge based on type and conditions
+    double base_weight;   // Base weight for the connection, which can be modified based on conditions
+    double edge_weight;   // Calculated weight for the edge based on type and conditions
+    double edge_capacity; // Capacity for flow algorithms, initialized to base weight or modified based on conditions
 
     // Constructor to initialize an edge with the given parameters
     Edge(size_t targetNodeId, ConnectionType type, const std::vector<ConnectionCondition> &conditions, double weight)
@@ -159,7 +160,7 @@ class Graph {
     const Edge *getEdge(size_t sourceIndex, size_t targetIndex) const;
 
     /** @brief Get the index of a node by its ID.
-     * @param node_id The ID of the node to find.
+     * @param node_id The ID of the node to find    .
      * @return The index of the node if it exists, or a special value (e.g., -1) if it does not exist.
      */
     std::optional<size_t> getNodeIndexByID(const std::string &node_id) const;
@@ -178,6 +179,8 @@ class Graph {
 
     static double calculateEdgeWeight(ConnectionType connectionType, const std::vector<ConnectionCondition> &conditions,
                                       double baseWeight);
+    static double calculateEdgeCapacity(ConnectionType connectionType,
+                                        const std::vector<ConnectionCondition> &conditions, double baseWeight);
 };
 
 #endif // GRAPH_HPP

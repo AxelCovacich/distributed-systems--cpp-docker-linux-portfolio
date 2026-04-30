@@ -18,6 +18,8 @@ void Graph::addEdge(const std::string &sourceNodeId, const std::string &targetNo
     size_t targetNodeIdIndex = getOrCreateNodeIndex(targetNodeId);
     Edge newEdge(targetNodeIdIndex, connectionType, conditions, baseWeight);
     newEdge.edge_weight = calculateEdgeWeight(connectionType, conditions, baseWeight);
+    newEdge.edge_capacity = calculateEdgeCapacity(connectionType, conditions, baseWeight);
+
     m_nodes[sourceNodeIdIndex].connections.push_back(newEdge);
 }
 
@@ -133,6 +135,16 @@ double Graph::calculateEdgeWeight(ConnectionType connectionType, const std::vect
     }
 
     return baseWeight * getModifierForType(connectionType) * (1 + modifiers); // Final weight calculation
+}
+
+double Graph::calculateEdgeCapacity(ConnectionType connectionType, const std::vector<ConnectionCondition> &conditions,
+                                    double baseWeight) {
+    double modifiers = 0;
+    for (const auto &condition : conditions) {
+        modifiers += (getModifierForCondition(condition)); // Apply condition modifiers additively
+    }
+
+    return baseWeight * (1 / getModifierForType(connectionType)) * (1 / (1 + modifiers)); // Final capacity calculation
 }
 
 std::optional<size_t> Graph::getNodeIndexByID(const std::string &node_id) const {

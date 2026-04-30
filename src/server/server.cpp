@@ -68,6 +68,10 @@ Server::~Server() {
 
     m_httpController->stop();
 
+    if (m_httpThread.joinable()) {
+        m_httpThread.join();
+    }
+
     m_threadPool.stop();
     m_clientSessions.clear();
 
