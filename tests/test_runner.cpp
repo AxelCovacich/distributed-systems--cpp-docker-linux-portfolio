@@ -241,6 +241,10 @@ void testLoadFromRawStringMultipleNodes();
 // httpcontroller
 void testPostMap();
 void testPostMapFails();
+void testCallBellmanFord();
+void testCallBellmanFordNoSourceNode();
+void testCallFordFulkersonNoSourceOrSinkNode();
+void testCallFordFulkersonEqualSourceSink();
 // algorithms
 void testBellmanFordSuccess();
 void testBellmanFordInvalidSource();
@@ -253,6 +257,14 @@ void testFordFulkersonReverseEdge();
 void testFordFulkersonInvalidSourceOrSink();
 void testFordFulkersonMultipleNodes();
 void testFordFulkersonNoPath();
+void testKaufmannMalgrangeSuccess();
+void testKaufmannMalgrangeNoPath();
+void testKaufmannMalgrangeMultipleNodes();
+void testKaufmannMalgrangeTrap();
+void testKaufmannMalgrangeNet();
+void testcallFordFulkersonInvalidGraph();
+void testCallKaufmannMalgrangeValidGraph();
+void testCallKaufmannMalgrangeInvalidGraph();
 
 /**
  * @brief Runs all the tests.
@@ -497,5 +509,17 @@ int main() {
     RUN_TEST(testFordFulkersonInvalidSourceOrSink);
     RUN_TEST(testFordFulkersonMultipleNodes);
     RUN_TEST(testFordFulkersonNoPath);
+    RUN_TEST(testKaufmannMalgrangeSuccess);
+    RUN_TEST(testKaufmannMalgrangeNoPath);
+    RUN_TEST(testKaufmannMalgrangeMultipleNodes);
+    RUN_TEST(testKaufmannMalgrangeTrap);
+    RUN_TEST(testKaufmannMalgrangeNet);
+    RUN_TEST(testCallBellmanFord);
+    RUN_TEST(testCallBellmanFordNoSourceNode);
+    RUN_TEST(testCallFordFulkersonNoSourceOrSinkNode);
+    RUN_TEST(testCallFordFulkersonEqualSourceSink);
+    RUN_TEST(testcallFordFulkersonInvalidGraph);
+    RUN_TEST(testCallKaufmannMalgrangeValidGraph);
+    RUN_TEST(testCallKaufmannMalgrangeInvalidGraph);
     return UNITY_END();
 }

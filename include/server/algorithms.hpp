@@ -10,6 +10,8 @@
 
 using namespace std;
 
+typedef uint32_t BitMask;
+
 struct Result {
 
     bool success;
@@ -38,6 +40,13 @@ struct BFSParentInfo {
     int edgeIndex; // Index of the edge in the parent's adjacency list
 };
 
+// Cell structure to store paths as bitmasks for the Kaufmann-Malgrange algorithm
+// Each cell represents a node in the graph and contains a list of paths (as bitmasks) that can be used to reach that
+// node
+struct Cell {
+    vector<BitMask> paths; // List of paths represented as bitmasks
+};
+
 class Algorithms {
   public:
     Algorithms(shared_ptr<Graph> graph);
@@ -49,6 +58,7 @@ class Algorithms {
     shared_ptr<Graph> m_graph;
     bool BFS(size_t sourceIndex, size_t sinkIndex, vector<vector<FlowEdge>> &residualGraph,
              vector<BFSParentInfo> &parent);
+    bool kaufmannMethod(vector<Cell> &Matrix1, size_t Nodes);
 };
 
 #endif // ALGORITHMS_HPP

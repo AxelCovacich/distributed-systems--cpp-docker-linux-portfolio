@@ -1,4 +1,5 @@
 #include "algorithms.hpp"
+#include <algorithm>
 #include <chrono>
 #include <ctime>
 #include <iomanip>
@@ -217,6 +218,19 @@ Result Algorithms::runFordFulkerson(string sourceNode, string sinkNode) {
             }
         }
     }
+    if (edgeCount == 0) {
+        return Result{false,
+                      "Ford-Fulkerson",
+                      0.0,
+                      (int)FulfillmentCenters.size(),
+                      0,
+                      "",
+                      "No valid edges found in the graph.",
+                      sourceNode,
+                      {},
+                      sinkNode,
+                      0.0};
+    }
 
     vector<BFSParentInfo> parent(residualGraph.size(),
                                  {-1, -1}); // Parent information for BFS, initialized to -1 (indicating no parent)
@@ -259,7 +273,6 @@ Result Algorithms::runFordFulkerson(string sourceNode, string sinkNode) {
         // clean the parent vector for the next BFS iteration
         fill(parent.begin(), parent.end(), BFSParentInfo{-1, -1});
     }
-    cout << "Max Flow: " << maxFlow << endl;
     auto end_time = chrono::high_resolution_clock::now();
     double duration = chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time).count();
 
@@ -297,6 +310,147 @@ bool Algorithms::BFS(size_t sourceIndex, size_t sinkIndex, vector<vector<FlowEdg
                     return true; // Found an augmenting path to the sink
                 }
             }
+        }
+    }
+    return false;
+}
+
+Result Algorithms::runKaufmannMalgrange() {
+
+    // check for valid nodes
+    unordered_map<size_t, size_t> LocalIndexMap; // Map to store re-indexed node indices
+    vector<Node> FulfillmentCenters;
+    for (size_t i = 0; i < m_graph->getNumberOfNodes(); i++) {
+        const Node *node = m_graph->getNodeByIndex(i);
+        if (node != nullptr && node->is_active && node->is_secure && node->is_initialized &&
+            node->node_type == NodeType::fulfillment_center) {
+            FulfillmentCenters.push_back(*node);
+            LocalIndexMap[i] =
+                FulfillmentCenters.size() - 1; // Map original index to new index in the fulfillment centers vector
+        }
+    }
+    size_t Nodes = FulfillmentCenters.size();
+
+    if (Nodes < 2) {
+        return Result{false,
+                      "Kaufmann-Malgrange",
+                      0.0,
+                      (int)Nodes,
+                      0,
+                      "",
+                      "There must be at least two valid fulfillment center nodes in the graph.",
+                      "",
+                      {},
+                      "",
+                      0.0};
+    }
+    // flat matrix to store the paths as bitmasks
+    vector<Cell> Matrix1(
+        FulfillmentCenters.size() *
+        FulfillmentCenters
+            .size()); // Create a initial N x N matrix of cells, where N is the number of fulfillment centers
+
+    auto start_time = std::chrono::high_resolution_clock::now();
+
+    int edgeCount = 0; // Counter for the number of valid edges added to the residual graph
+    for (const auto &node : FulfillmentCenters) {
+        for (const auto &edge : node.connections) {
+            const Node *targetNode = m_graph->getNodeByIndex(edge.target_node_id);
+            if (targetNode != nullptr && targetNode->is_active && targetNode->is_secure && targetNode->is_initialized &&
+                targetNode->node_type == NodeType::fulfillment_center &&
+                edge.connection_type != ConnectionType::blocked) {
+
+                // get original index from nodes
+                auto sourceIndex = m_graph->getNodeIndexByID(node.node_id);
+                auto targetIndex = m_graph->getNodeIndexByID(targetNode->node_id);
+                // get local index from map
+                size_t sourceLocalIndex = LocalIndexMap[*sourceIndex];
+                size_t targetLocalIndex = LocalIndexMap[*targetIndex];
+
+                // M1[i][j] = {bitmask} for each valid edge (i,j) in the graph, where M1 is the matrix of cells storing
+                // paths as bitmasks M1[0][1] = 11 (binary) means there is a path from node 0 to node 1 that includes
+                // nodes 0 and 1 in the path
+                Matrix1[sourceLocalIndex * Nodes + targetLocalIndex].paths.push_back(
+                    (1 << sourceLocalIndex) |
+                    (1 << targetLocalIndex)); // Add the path from source to target as a bitmask in the corresponding
+                                              // cell of the matrix
+                edgeCount++;
+            }
+        }
+    }
+
+    if (edgeCount == 0) {
+        return Result{
+            false, "Kaufmann-Malgrange", 0.0, (int)Nodes, 0, "", "No valid edges found in the graph.", "", {}, "", 0.0};
+    }
+    bool hasHamiltonianPath = kaufmannMethod(Matrix1, Nodes);
+
+    auto end_time = chrono::high_resolution_clock::now();
+    double duration = chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time).count();
+
+    auto now = chrono::system_clock::now();
+    time_t now_c = chrono::system_clock::to_time_t(now);
+    stringstream ssTimestamp;
+    ssTimestamp << put_time(std::gmtime(&now_c), "%Y-%m-%dT%H:%M:%SZ");
+    string timestamp = ssTimestamp.str();
+    string errorMessage =
+        hasHamiltonianPath ? "Hamiltonian path found in the graph." : "No Hamiltonian path found in the graph.";
+
+    return Result{true, "Kaufmann-Malgrange", duration, int(Nodes), edgeCount, timestamp, errorMessage, "", {}, "",
+                  0.0};
+}
+
+bool Algorithms::kaufmannMethod(vector<Cell> &Matrix1, size_t Nodes) {
+
+    vector<Cell> MCurrent(Nodes * Nodes); // Create a second N x N matrix of cells for the iterative updates
+    vector<Cell> MNext(
+        Nodes * Nodes); // Create a third N x N matrix of cells to store the previous iteration's paths for comparison
+
+    MCurrent = Matrix1; // Initialize MCurrent with the initial paths from Matrix1
+
+    for (size_t paths = 2; paths < Nodes;
+         paths++) {                          // Iterate through path lengths from 2 to the number of nodes in the graph
+        for (size_t i = 0; i < Nodes; i++) { // origin node index
+            for (size_t k = 0; k < Nodes; k++) { // current path end node index
+                if (i == k || MCurrent[i * Nodes + k].paths.empty()) {
+                    continue; // Skip self-loops, i->k empty? if empty skip
+                }
+                for (size_t j = 0; j < Nodes; j++) { // k->j unitary length path from base matrix
+                    if (j == k || Matrix1[k * Nodes + j].paths.empty()) {
+                        continue; // Skip k->k paths, k->j empty? if empty skip
+                    }
+
+                    for (BitMask pathik :
+                         MCurrent[i * Nodes + k]
+                             .paths) { // Iterate through all paths from node i to node k in current matrix
+
+                        // path i->k already visited node j? check bit j in bitmask
+                        if (!(pathik & (1 << j))) {
+                            // create a new path i->k->j by combining the path from i to k with the path from k to j
+                            BitMask newPath = pathik | (1 << j);
+
+                            MNext[i * Nodes + j].paths.push_back(
+                                newPath); // Add the new path from i to j to MNext for the next iteration
+                            // check if the new path include all nodes, if yes we found a Hamiltonian path and can
+                            // return true
+                            if (newPath == (1 << Nodes) - 1) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Remove duplicate paths in MNext and prepare for the next iteration
+        for (auto &cell : MNext) {
+
+            std::sort(cell.paths.begin(), cell.paths.end());
+            cell.paths.erase(std::unique(cell.paths.begin(), cell.paths.end()), cell.paths.end());
+        }
+        MCurrent.swap(MNext); // Update MCurrent with the new paths found in MNext
+
+        for (auto &cell : MNext) {
+            cell.paths.clear(); // Clear MNext for the next iteration
         }
     }
     return false;

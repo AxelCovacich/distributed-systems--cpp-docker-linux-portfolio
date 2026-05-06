@@ -249,7 +249,126 @@ void testFordFulkersonNoPath() {
 
     Algorithms algorithms(graph);
     Result result = algorithms.runFordFulkerson("A", "B");
-    TEST_ASSERT_TRUE(result.success);
+    TEST_ASSERT_FALSE(result.success);
     TEST_ASSERT_EQUAL_STRING("Ford-Fulkerson", result.algorithm.c_str());
     TEST_ASSERT_EQUAL_INT(0, result.maxFlow);
+}
+
+void testKaufmannMalgrangeSuccess() {
+    auto graph = std::make_shared<Graph>();
+    graph->addNode("A", "Node A", NodeType::fulfillment_center, "Description A", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("B", "Node B", NodeType::fulfillment_center, "Description B", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("C", "Node C", NodeType::fulfillment_center, "Description C", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addEdge("A", "B", ConnectionType::road, {ConnectionCondition::cleared}, 58.0);
+    graph->addEdge("B", "C", ConnectionType::manual, {ConnectionCondition::reinforced}, 13.0);
+
+    Algorithms algorithms(graph);
+    auto result = algorithms.runKaufmannMalgrange();
+    TEST_ASSERT_TRUE(result.success);
+    TEST_ASSERT_EQUAL_STRING("Hamiltonian path found in the graph.", result.errorMessage.c_str());
+}
+
+void testKaufmannMalgrangeNoPath() {
+    auto graph = std::make_shared<Graph>();
+    graph->addNode("A", "Node A", NodeType::fulfillment_center, "Description A", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("B", "Node B", NodeType::fulfillment_center, "Description B", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("C", "Node C", NodeType::fulfillment_center, "Description C", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addEdge("A", "B", ConnectionType::road, {ConnectionCondition::cleared}, 58.0);
+    graph->addEdge("B", "C", ConnectionType::blocked, {ConnectionCondition::reinforced}, 13.0); // Blocked edge
+    graph->addEdge("A", "C", ConnectionType::road, {ConnectionCondition::cleared}, 29.5);
+
+    Algorithms algorithms(graph);
+    auto result = algorithms.runKaufmannMalgrange();
+    TEST_ASSERT_TRUE(result.success);
+    TEST_ASSERT_EQUAL_STRING("No Hamiltonian path found in the graph.", result.errorMessage.c_str());
+}
+
+void testKaufmannMalgrangeMultipleNodes() {
+    auto graph = std::make_shared<Graph>();
+    graph->addNode("A", "Node A", NodeType::fulfillment_center, "Description A", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("B", "Node B", NodeType::fulfillment_center, "Description B", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("C", "Node C", NodeType::fulfillment_center, "Description C", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("D", "Node D", NodeType::fulfillment_center, "Description D", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("E", "Node E", NodeType::fulfillment_center, "Description E", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("F", "Node F", NodeType::fulfillment_center, "Description F", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addEdge("A", "B", ConnectionType::road, {ConnectionCondition::cleared}, 58.0);
+    graph->addEdge("B", "C", ConnectionType::manual, {ConnectionCondition::reinforced}, 13.0);
+    graph->addEdge("A", "C", ConnectionType::waterway, {ConnectionCondition::foggyVisibility}, 29.5);
+    graph->addEdge("A", "D", ConnectionType::road, {ConnectionCondition::cleared, ConnectionCondition::reinforced},
+                   58.0); // Invalid edge (D is not secure)
+    graph->addEdge("A", "E", ConnectionType::bridge, {ConnectionCondition::cleared}, 23.0);
+    graph->addEdge("E", "F", ConnectionType::rail, {ConnectionCondition::cleared}, 34.0);
+    graph->addEdge("D", "E", ConnectionType::tunnel, {ConnectionCondition::infectedActivity}, 58.0);
+    // graph->addEdge("C", "D", ConnectionType::road, {ConnectionCondition::cleared}, 66.0);
+
+    Algorithms algorithms(graph);
+    auto result = algorithms.runKaufmannMalgrange();
+    TEST_ASSERT_TRUE(result.success);
+    TEST_ASSERT_EQUAL_STRING("No Hamiltonian path found in the graph.", result.errorMessage.c_str());
+}
+
+void testKaufmannMalgrangeTrap() {
+    auto graph = std::make_shared<Graph>();
+    graph->addNode("A", "Node A", NodeType::fulfillment_center, "Description A", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("B", "Node B", NodeType::fulfillment_center, "Description B", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("C", "Node C", NodeType::fulfillment_center, "Description C", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("D", "Node D", NodeType::fulfillment_center, "Description D", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addEdge("A", "B", ConnectionType::road, {ConnectionCondition::cleared}, 58.0);
+    graph->addEdge("A", "C", ConnectionType::manual, {ConnectionCondition::reinforced}, 13.0);
+    graph->addEdge("B", "C", ConnectionType::road, {ConnectionCondition::cleared}, 29.5);
+    graph->addEdge("C", "B", ConnectionType::road, {ConnectionCondition::cleared}, 58.0);
+    graph->addEdge("B", "D", ConnectionType::road, {ConnectionCondition::cleared}, 23.0);
+    graph->addEdge("C", "D", ConnectionType::road, {ConnectionCondition::cleared}, 34.0);
+
+    Algorithms algorithms(graph);
+    auto result = algorithms.runKaufmannMalgrange();
+    TEST_ASSERT_TRUE(result.success);
+    TEST_ASSERT_EQUAL_STRING("Hamiltonian path found in the graph.", result.errorMessage.c_str());
+}
+
+void testKaufmannMalgrangeNet() {
+    auto graph = std::make_shared<Graph>();
+    graph->addNode("A", "Node A", NodeType::fulfillment_center, "Description A", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("B", "Node B", NodeType::fulfillment_center, "Description B", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("C", "Node C", NodeType::fulfillment_center, "Description C", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("D", "Node D", NodeType::fulfillment_center, "Description D", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("E", "Node E", NodeType::fulfillment_center, "Description E", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("F", "Node F", NodeType::fulfillment_center, "Description F", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("G", "Node G", NodeType::fulfillment_center, "Description G", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("H", "Node H", NodeType::fulfillment_center, "Description H", {0.0, 0.0}, {}, true, true, 1.0);
+
+    graph->addEdge("A", "B", ConnectionType::road, {ConnectionCondition::cleared}, 58.0);
+    graph->addEdge("B", "A", ConnectionType::manual, {ConnectionCondition::reinforced}, 13.0);
+
+    graph->addEdge("A", "E", ConnectionType::bridge, {ConnectionCondition::cleared}, 23.0);
+    graph->addEdge("E", "A", ConnectionType::rail, {ConnectionCondition::cleared}, 34.0);
+
+    graph->addEdge("B", "C", ConnectionType::road, {ConnectionCondition::cleared}, 29.5);
+    graph->addEdge("C", "B", ConnectionType::road, {ConnectionCondition::cleared}, 58.0);
+
+    graph->addEdge("B", "F", ConnectionType::road, {ConnectionCondition::cleared}, 23.0);
+    graph->addEdge("F", "B", ConnectionType::road, {ConnectionCondition::cleared}, 34.0);
+
+    graph->addEdge("C", "D", ConnectionType::road, {ConnectionCondition::cleared}, 23.0);
+    graph->addEdge("D", "C", ConnectionType::road, {ConnectionCondition::cleared}, 34.0);
+
+    graph->addEdge("C", "G", ConnectionType::road, {ConnectionCondition::cleared}, 23.0);
+    graph->addEdge("G", "C", ConnectionType::road, {ConnectionCondition::cleared}, 34.0);
+
+    graph->addEdge("D", "H", ConnectionType::road, {ConnectionCondition::cleared}, 23.0);
+    graph->addEdge("H", "D", ConnectionType::road, {ConnectionCondition::cleared}, 34.0);
+
+    graph->addEdge("E", "F", ConnectionType::road, {ConnectionCondition::cleared}, 23.0);
+    graph->addEdge("F", "E", ConnectionType::road, {ConnectionCondition::cleared}, 34.0);
+
+    graph->addEdge("F", "G", ConnectionType::road, {ConnectionCondition::cleared}, 23.0);
+    graph->addEdge("G", "F", ConnectionType::road, {ConnectionCondition::cleared}, 34.0);
+
+    graph->addEdge("G", "H", ConnectionType::road, {ConnectionCondition::cleared}, 23.0);
+    graph->addEdge("H", "G", ConnectionType::road, {ConnectionCondition::cleared}, 34.0);
+
+    Algorithms algorithms(graph);
+    auto result = algorithms.runKaufmannMalgrange();
+    TEST_ASSERT_TRUE(result.success);
+    TEST_ASSERT_EQUAL_STRING("Hamiltonian path found in the graph.", result.errorMessage.c_str());
 }
