@@ -22,7 +22,7 @@ MongoRepository::MongoRepository(const std::string &uri_str, const std::string &
 
 MongoRepository::~MongoRepository() {
     // The mongocxx::client destructor will automatically clean up the connection pool and close connections.
-    std::cout << "MongoRepository destructor called. Cleaning up MongoDB client resources.\n";
+    // std::cout << "MongoRepository destructor called. Cleaning up MongoDB client resources.\n";
 }
 
 void MongoRepository::saveResult(const nlohmann::json &result) {

@@ -1,6 +1,7 @@
 #include "algorithms.hpp"
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <ctime>
 #include <iomanip>
 #include <iostream>
@@ -153,8 +154,9 @@ Result Algorithms::runBellmanFord(std::string sourceNode) {
     } else {
         results.success = true;
         for (size_t i = 0; i < markets.size(); i++) {
+            double distanceRounded = round(distances[i] * 100.0) / 100.0; // Round to 2 decimal places
             results.distances[markets[i]->node_id] =
-                distances[i]; // Map market node IDs to their corresponding distances
+                distanceRounded; // Map market node IDs to their corresponding distances
         }
     }
     return results;
@@ -281,6 +283,7 @@ Result Algorithms::runFordFulkerson(string sourceNode, string sinkNode) {
     stringstream ssTimestamp;
     ssTimestamp << put_time(std::gmtime(&now_c), "%Y-%m-%dT%H:%M:%SZ");
     string timestamp = ssTimestamp.str();
+    maxFlow = round(maxFlow * 100.0) / 100.0; // Round max flow to 2 decimal places
 
     return Result{true,      "Ford-Fulkerson", duration,   int(FulfillmentCenters.size()),
                   edgeCount, timestamp,        "No error", sourceNode,
@@ -344,11 +347,30 @@ Result Algorithms::runKaufmannMalgrange() {
                       "",
                       0.0};
     }
+    if (Nodes > 20) {
+        return Result{false,
+                      "Kaufmann-Malgrange",
+                      0.0,
+                      (int)Nodes,
+                      0,
+                      "",
+                      "The Kaufmann-Malgrange algorithm is not efficient for graphs with more than 20 nodes.",
+                      "",
+                      {},
+                      "",
+                      0.0};
+    }
     // flat matrix to store the paths as bitmasks
     vector<Cell> Matrix1(
         FulfillmentCenters.size() *
         FulfillmentCenters
             .size()); // Create a initial N x N matrix of cells, where N is the number of fulfillment centers
+
+    auto now = chrono::system_clock::now();
+    time_t now_c = chrono::system_clock::to_time_t(now);
+    stringstream ssTimestamp;
+    ssTimestamp << put_time(std::gmtime(&now_c), "%Y-%m-%dT%H:%M:%SZ");
+    string timestamp = ssTimestamp.str();
 
     auto start_time = std::chrono::high_resolution_clock::now();
 
@@ -383,16 +405,27 @@ Result Algorithms::runKaufmannMalgrange() {
         return Result{
             false, "Kaufmann-Malgrange", 0.0, (int)Nodes, 0, "", "No valid edges found in the graph.", "", {}, "", 0.0};
     }
+
+    if (Nodes == 2 && edgeCount >= 1) {
+        // Special case for 2 nodes with 1 edge, we can directly return the result without running the algorithm
+        return Result{true,
+                      "Kaufmann-Malgrange",
+                      0.0,
+                      int(Nodes),
+                      edgeCount,
+                      timestamp,
+                      "Hamiltonian path found in the graph.",
+                      "",
+                      {},
+                      "",
+                      0.0};
+    }
+
     bool hasHamiltonianPath = kaufmannMethod(Matrix1, Nodes);
 
     auto end_time = chrono::high_resolution_clock::now();
     double duration = chrono::duration_cast<std::chrono::milliseconds>(end_time - start_time).count();
 
-    auto now = chrono::system_clock::now();
-    time_t now_c = chrono::system_clock::to_time_t(now);
-    stringstream ssTimestamp;
-    ssTimestamp << put_time(std::gmtime(&now_c), "%Y-%m-%dT%H:%M:%SZ");
-    string timestamp = ssTimestamp.str();
     string errorMessage =
         hasHamiltonianPath ? "Hamiltonian path found in the graph." : "No Hamiltonian path found in the graph.";
 
@@ -433,7 +466,7 @@ bool Algorithms::kaufmannMethod(vector<Cell> &Matrix1, size_t Nodes) {
                                 newPath); // Add the new path from i to j to MNext for the next iteration
                             // check if the new path include all nodes, if yes we found a Hamiltonian path and can
                             // return true
-                            if (newPath == (1 << Nodes) - 1) {
+                            if (newPath == static_cast<BitMask>(1 << Nodes) - 1) {
                                 return true;
                             }
                         }

@@ -265,6 +265,7 @@ void testKaufmannMalgrangeNet();
 void testcallFordFulkersonInvalidGraph();
 void testCallKaufmannMalgrangeValidGraph();
 void testCallKaufmannMalgrangeInvalidGraph();
+void testKaufmannMalgrangeTwoNodes();
 
 /**
  * @brief Runs all the tests.
@@ -521,5 +522,6 @@ int main() {
     RUN_TEST(testcallFordFulkersonInvalidGraph);
     RUN_TEST(testCallKaufmannMalgrangeValidGraph);
     RUN_TEST(testCallKaufmannMalgrangeInvalidGraph);
+    RUN_TEST(testKaufmannMalgrangeTwoNodes);
     return UNITY_END();
 }

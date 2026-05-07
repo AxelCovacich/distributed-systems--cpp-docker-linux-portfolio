@@ -31,6 +31,8 @@ void signal_handler(int signum);
 
 int main(int argc, char *argv[]) {
 
+    mongocxx::instance
+        instance{}; // Initialize the MongoDB driver (must be done before using any MongoDB functionality)
     const std::vector<std::string> args(argv, argv + argc); // vector that contains all the elements of the command line
 
     if (!ConfigValidator::validateArguments(args)) {
@@ -53,8 +55,6 @@ int main(int argc, char *argv[]) {
         Logger logger(storage, clock, cerr, config);
         logger.openLogFile(config.getLogPath());
 
-        mongocxx::instance
-            instance{}; // Initialize the MongoDB driver (must be done before using any MongoDB functionality)
         std::shared_ptr<IRepository> repo = std::make_shared<MongoRepository>(
             config.getMongoUri(), config.getMongoDatabaseName(), config.getMongoCollectionName());
         auto myGraph = make_shared<Graph>();

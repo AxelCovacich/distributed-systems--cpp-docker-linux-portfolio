@@ -372,3 +372,15 @@ void testKaufmannMalgrangeNet() {
     TEST_ASSERT_TRUE(result.success);
     TEST_ASSERT_EQUAL_STRING("Hamiltonian path found in the graph.", result.errorMessage.c_str());
 }
+
+void testKaufmannMalgrangeTwoNodes() {
+    auto graph = std::make_shared<Graph>();
+    graph->addNode("A", "Node A", NodeType::fulfillment_center, "Description A", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addNode("B", "Node B", NodeType::fulfillment_center, "Description B", {0.0, 0.0}, {}, true, true, 1.0);
+    graph->addEdge("A", "B", ConnectionType::road, {ConnectionCondition::cleared}, 58.0);
+
+    Algorithms algorithms(graph);
+    auto result = algorithms.runKaufmannMalgrange();
+    TEST_ASSERT_TRUE(result.success);
+    TEST_ASSERT_EQUAL_STRING("Hamiltonian path found in the graph.", result.errorMessage.c_str());
+}
