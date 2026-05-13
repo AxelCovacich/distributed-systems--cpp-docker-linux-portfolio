@@ -9,10 +9,11 @@ The system is set in a 'Last of Us' world scenario with the central server coord
 The system follows a client-server architecture. The central server is responsible for managing all business logic, client connections, inventory data, notifications, and security. Clients connect to the server using TCP and UDP sockets, interacting via a command-line interface.
 
 **Main components:**
-- **Server:** Handles multiple simultaneous client connections, manages authentication, inventory, notifications, logging, and exposes metrics for monitoring.
+- **Server:** Handles multiple simultaneous client connections, launches http server, manages authentication, inventory, notifications, logging, and exposes metrics for monitoring.
 - **Clients:** CLI applications that connect to the server, authenticate, send commands (such as inventory queries or updates), and receive notifications.
 - **Monitoring stack:** Prometheus collects runtime metrics exposed by the server, and Grafana provides dashboards for visualization.
 - **Backup scripts:** Python scripts are provided to automate backup of logs and database files.
+- **Docker containers:** Docker image provided with containers for main server, client, monitoring and mongoDB.
 
 **Communication:**
 - Clients connect to the server over TCP for commands and session management.
@@ -917,6 +918,7 @@ classDiagram
 - Unit testing: single test executable with Unity; ~70% coverage focusing on logic modules.
 - Integrated the prometheuscpp library with Grafana (older versions of C prometheus not working)
 
+
 ## 7.2 Known issues
 - The system does not support at the moment a logout function. The user must close the client to logout and re-open to login again. 
 - The system does not check for duplicate sessions: two users with the same account can be loged in at the same time, and may cause unexpected behivour.
@@ -928,3 +930,62 @@ classDiagram
 The first lab focused on building a solid foundation for the system, ensuring core infrastructure is in place and ready for future enhancements. The project was useful to learn and apply many aspects of software development: good GitHub practices, automated testing and CI, CMake, networking, monitoring with Prometheus/Grafana, database integration, and Linux system practices — all guided by software engineering best practices where possible.
 
 Work took longer than initially planned because continuous improvements and robustness fixes were applied during development. Although the scope and complexity grew, an orderly approach and adherence to design principles made it possible to resolve most problems and meet the main requirements. With this base completed, the project is well positioned to implement additional features and address remaining items in the next labs.
+
+# Phase 2: Distributed Network Analysis (Graph Implementation)
+
+## 1. New functionalities
+
+The primary goal of this iteration was to implement a robust framework for handling complex network topologies and executing advanced pathfinding algorithms.
+
+The key enhancements introduced in this phase include:
+- **Dynamic Topology Ingestion:** The system now is capable of building a full graph structure on the fly with nodes and edges via JSON payloads.
+- **REST Interface:** Http layer to handle endpoints and recieving requests from http clients.
+- **Algorithms Implementation:** Integration of 3 full pathfinding algorithms working on loaded graph.
+- **Data Persistance:** MongoDB storage for all algorithms results 
+
+## 2. Key Architectural Decisions
+
+- **Graph data structures:** Usage of Plain Old Data (POD) to separate representation from logic. The usage of light structures makes memory ussage more efficient, and allows a clear division between domain data and logic data(algorithms). Nodes and edge information are stored in their own struct, making the code easy to read and better JSON handling. Also some fields need to be fetched by some algorithms, which this approach felt correct.
+- **Hybrid Storage Strategy:** For a efficient Node lookup in the graph, there are two collections that holds all the nodes in the graph: `vector<Node>` to ensure nodes are stored contiguous to improve CPU cache performance during intensive iterations in the algorithms. A `unordered_map<string, size_t>` was used to map unique string identifiers to vector indices, ensuirng O(1) lookup complexity during algorithm execution.
+- **Thread safety Graph:** Implementation of a std::shared_mutex (Readers-Writer Lock) to handle concurrent access. This ensures that analytical queries can run in parallel while maintaining data integrity during graph updates. It is declared as mutable to allow const functions to lock the object.
+- **Decoupled Data Ingestion:** A nexus class GraphLoader was designed to act as a bridge between the http controller class, and the graph class. This keeps the http controller light and focuses only on the http logic, while the graph recieves the JSON data to fill the nodes and edges fields. This enhances scability as only the nexus class has to change in order to read data from other sources than JSON in the future if needed.
+- **Dedicated HTTP thread:** The main server launches a thread to handle all the http logic. Using the `cpp-httplib`, we can launch a thread dedicated to listen to http requests. The library ensures multi-threading behivor, so multiple requests can be handled at the same time.
+- **Docker MongoDB setup:** The MongoDB is built on a docker container, using the library `mongo-cxx-driver` and a few dependencies, all in the dockerfile image. This decision was taken to ensure the most easy to reproduce and fastest to set up, you only need to build up the container and its ready to use
+- **Docker-hub on github actions:** For the CI/CD with github actions, a change from the default github actions enviroment was taken due to conflicts with new libraries and external dependencies needed as the project keep growing. To ensure always that all actions work as expected, a change to docker-hub was taken, so now the enviroment is always the same as where the local project runs.
+
+## 3. Algorithms
+
+The three main algorithms were constructed trying to make them efficient, as they may need to iterate over thousand nodes and edges.
+
+### Key details
+
+- **Type Scope & Visibility Decisions** 
+ The visibility of internal data structures was decided based on their usage across the implementation:
+
+    Global Scope (Header-level): Structures like FlowEdge(used in Ford-Fulkerson) are defined in the header because they act as the contract between the main algorithm and its auxiliary helper functions (e.g., BFS pathfinding). 
+
+    Local Scope (Function-level): In contrast, specific helper structures like validEdges(used in Bellman-Ford) were encapsulated within their respective methods. Since these algorithms are self-contained and do not share intermediate state with other functions, local scoping was preferred to minimize memory footprint and ensure strict encapsulation.
+    
+
+- **Residual Graph for Ford-Fulkerson**
+
+  The residual graph is implemented using an Adjacency List `vector<vector<FlowEdge>>`. This structure was chosen over an adjacency matrix to optimize memory usage in sparse network topologies and to improve the efficiency of the BFS method, during the search for augmenting paths. Each FlowEdge struct encapsulates source, target, and residual capacity, facilitating the atomic updates of forward and backward edges required by the Ford-Fulkerson method. The trade off for this decision are pointers overhead as they are not contiguous in memory, so its less cache-friendly
+
+ - **FlowEdge struct for Ford-Fulkerson**
+
+   A struct with source, target and capacity was chosen to optimize lookups when having to find the reverse paths when adding or substracting flow capacities while searching for the max flow. When adding flow in one edge, the 'sister' edge or reverse edge can easily be reached by the source-target indexes in the struct to substract the same amount that was added to the first edge, so reverse paths can be used to make the algorithm run smoothly.
+
+- **Bitmask optimization for Kaufman-Malgrange**
+
+  To address the NP-complete nature of the Hamiltonian Path problem, the algorithm was optimized using Bitmasking. This technique reduces the 'visited node' validation to a single bitwise AND operation, significantly pruning the search space.Regarding the data structure, a Vector of Structs approach was preferred over nested vectors. This design choice prioritizes Memory Locality and Cache Friendliness, ensuring that the bitmask and the path metadata are stored contiguously. This minimizes pointer indirection and memory fragmentation, which is critical during the intensive matrix multiplication phases of the algorithm. The bitmask logic uses `uint32_t` to represent nodes as bits, where the bitmask `001` represents Node 1 visited, Nodes 2 and 3 not visited. With this logic we can make use of AND and OR operations to add new paths and determine if a path has visited a specific node while being efficient as AND and ORs are fast cpu operations. Also a duplicate-purge is made at the end of each iteration, to erase duplicate paths from the matrixes used, to reduce the number of calculations in the next iteration.
+
+  ## 4. Results
+
+  ### Performance
+
+  In the runs tested, the first 2 algorithms seems to behaive smoothly on low number of nodes and edges (20 nodes 40 edges). The execution time for low graph numbers are in the order of the microseconds, so larger numbers will be handled with no problems. For the Hamiltonian path-finding, a exhaust test was run with 16 nodes and a high density of edges and cicles, where the execution time was 180ms. The time needed relies on the topolgy of the graph, if high density of edges and paths are present, the algorithm will demand more time than a graph than even has more nodes and edges, but is less complex and has less paths than the more dense. A limit of 20 nodes was set, as running the algorithm with big graphs with high density edges may cause excesive execution time and stress the resources of the main server, considering the algorithm complexity grows exponentially.
+
+  ## 5. Known Issues
+
+  - The http controller allows multiple requests from clients, if many clients request to run algorithms on heavy loaded graphs, the main server may be affected by runnning heavy resources demanding algorithms.
+  - Running algorithms on heavy loaded graphs (N>100) has not been tested, but are expected to behave nicely.

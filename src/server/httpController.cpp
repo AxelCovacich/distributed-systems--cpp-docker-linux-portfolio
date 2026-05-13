@@ -152,11 +152,13 @@ void HttpController::handleRunKaufmannMalgrange(const httplib::Request & /*req*/
     try {
 
         Result results = m_algorithms->runKaufmannMalgrange();
-        json jsonResult = {
-            {"algorithm", "Kaufmann-Malgrange"},          {"status", results.success ? "success" : "failure"},
-            {"execution_time_ms", results.executionTime}, {"timestamp", results.timeStamp},
-            {"error_message", results.errorMessage},      {"nodes_processed", results.numberOfNodes},
-            {"edges_processed", results.numberOfEdges}};
+        json jsonResult = {{"algorithm", "Kaufmann-Malgrange"},
+                           {"status", results.success ? "success" : "failure"},
+                           {"execution_time_ms", results.executionTime},
+                           {"timestamp", results.timeStamp},
+                           {"message", results.errorMessage},
+                           {"nodes_processed", results.numberOfNodes},
+                           {"edges_processed", results.numberOfEdges}};
 
         if (results.success) {
             res.status = 200;

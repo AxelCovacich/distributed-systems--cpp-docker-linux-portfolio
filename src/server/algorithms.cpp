@@ -163,7 +163,7 @@ Result Algorithms::runBellmanFord(std::string sourceNode) {
 }
 
 Result Algorithms::runFordFulkerson(string sourceNode, string sinkNode) {
-    // Implementation of the Ford-Fulkerson algorithm will go here
+
     const Node *source = m_graph->getNodeByID(sourceNode);
     const Node *sink = m_graph->getNodeByID(sinkNode);
 
@@ -341,7 +341,7 @@ Result Algorithms::runKaufmannMalgrange() {
                       (int)Nodes,
                       0,
                       "",
-                      "There must be at least two valid fulfillment center nodes in the graph.",
+                      "Error: There must be at least two valid fulfillment center nodes in the graph.",
                       "",
                       {},
                       "",
@@ -354,7 +354,7 @@ Result Algorithms::runKaufmannMalgrange() {
                       (int)Nodes,
                       0,
                       "",
-                      "The Kaufmann-Malgrange algorithm is not efficient for graphs with more than 20 nodes.",
+                      "Error: The Kaufmann-Malgrange algorithm is not efficient for graphs with more than 20 nodes.",
                       "",
                       {},
                       "",
@@ -402,8 +402,17 @@ Result Algorithms::runKaufmannMalgrange() {
     }
 
     if (edgeCount == 0) {
-        return Result{
-            false, "Kaufmann-Malgrange", 0.0, (int)Nodes, 0, "", "No valid edges found in the graph.", "", {}, "", 0.0};
+        return Result{false,
+                      "Kaufmann-Malgrange",
+                      0.0,
+                      (int)Nodes,
+                      0,
+                      "",
+                      "Error: No valid edges found in the graph.",
+                      "",
+                      {},
+                      "",
+                      0.0};
     }
 
     if (Nodes == 2 && edgeCount >= 1) {

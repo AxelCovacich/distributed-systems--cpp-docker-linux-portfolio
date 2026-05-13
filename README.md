@@ -404,7 +404,140 @@ Note: Local volumes may cause permission issues depending on your host and Docke
 - Rotated and compressed logs can be deleted manually or with additional scripts if periodic cleanup is required.
 - The system is designed to be robust against failures: critical logs are stored both in files and the database, and backups can be automated to minimize data loss in case of incidents.
 
-# 9. Troubleshooting
+
+# 9. Graph and Algorithms
+
+## Overall Structure
+
+The system supports a full graph structure with REST API endpoints to load and interact with the graph. The endpoint is compatible with any standard HTTP client. After loading the graph info, you can run algorithms with the info loaded into the graph. The graph info is volatile, so if the server is shutted down, all graph info will be deleted. You can also retrieve results from the algorithms via GET endpoint that are stored using a mongoDB storage for all algorithms.
+
+## Endpoint: POST /map
+
+The endpoint to load nodes and edges to the graph. All data must be in json format. Example using postman:
+For the body you should load something like this:
+
+```json
+{
+  "nodes": [
+        {
+        "node_id": "N001",
+        "node_name": "East Fulfillment Center",
+        "node_type": "fulfillment_center",
+        "node_description": "Main food and medicine center",
+        "node_location":{
+            "latitude": 40.7128,
+            "longitude": -74.0060
+        },
+        "node_tags": ["food", "ammo"],
+        "is_secure": true,
+        "is_active": true,
+        "connections": [
+        {
+            "to": "N002",
+            "connection_type": "road",
+            "connection_conditions": ["infected_activity"],
+            "base_weight": 20
+        }
+        ],
+        "schema": {
+        "version": 1.0
+        }
+        }
+    ]
+}
+```
+For the direction you should chose POST, and write http://host:port/map, where the host and port are set in the config.yaml file.
+Defaults values are set for a local running config. You should change the host to `0.0.0.0` and enable forwarding port in the router configurations to be able to recieve requests from outside your local network.
+
+## Algorithms requests
+
+The server supports 3 different algorithms to run on the loaded graph:
+- `POST/request/markets-path` for the Bellman-Ford algorithm.
+- `POST/request/fullfilment-flow` for the Ford-Fulkerson algorithm.
+- `POST/request/fullfilment-circuit` for the Kaufmann-Malgrange algorithm.
+
+After running any algorithm, if successfull, the results will be stored in mongoDB
+### Bellman-Ford for shortest path
+
+This algorithm runs only on markets nodes. It is used to calculate the shortest paths to all other nodes connected to the source node in the graph. The input in your http client for this request is the source node where the algorithm will calculate the distances to all other market nodes based on edge cost. Body request should be something like this:
+```json
+{"sourceNode": "N002"}
+```
+Example result for this algorithm: 
+```json
+{
+        "algorithm": "Bellman-Ford",
+        "distances": {
+            "N002": 0.0,
+            "N003": 4.48,
+            "N004": 16.66,
+            "N005": 29.62,
+            "N006": 58.5,
+            "N007": 7.84,
+            "N008": 80.66,
+            "N009": 40.82
+        },
+        "edges_processed": 17,
+        "error_message": "",
+        "execution_time_ms": 1.0,
+        "nodes_processed": 8,
+        "source_node": "N002",
+        "status": "success",
+        "timestamp": "2026-04-27T13:13:22Z"
+    },
+```
+### Ford-Fulkerson for fulfillment flow
+
+This algorithm run only on fulfillment center nodes, using edges as flow capacity. It starts from the source node and finishes in the sink node, giving the maximum flow possible through all paths from source to sink. This algorithm wont run if source and sink node are the same, or aren't enough Nodes or edges to process a valid flow.
+
+Input example: 
+```json
+{"source_node": "N001",
+ "sink_node": "N006"
+ }
+```
+Result example:
+```json
+{
+      "algorithm": "Ford-Fulkerson",
+      "edges_processed": 7,
+      "error_message": "No error",
+      "execution_time_ms": 0.0,
+      "max_flow": 20.0,
+      "nodes_processed": 6,
+      "sink_node": "N006",
+      "source_node": "N001",
+      "status": "success",
+      "timestamp": "2026-04-30T00:19:08Z"
+    }
+```
+### Kaufmann-Malgrange for hamiltonian path
+
+This algorithm runs on fulfillment center nodes only, and has a limit of 19 Nodes to process, as the complexity grows exponencially, and running on larger graphs may cause excesive execution time. The sucess of the algorithm indicates if there is a hamiltonian path in the graph, a path where all nodes are visited only once. This algorithm has no input, and the result look like this:
+```json
+{
+        "algorithm": "Kaufmann-Malgrange",
+        "edges_processed": 37,
+        "error_message": "No error",
+        "execution_time_ms": 132.0,
+        "nodes_processed": 15,
+        "status": "success",
+        "timestamp": "2026-05-04T23:35:49Z"
+    }
+```
+## GET for results
+
+The endpoint `GET/results` retrieves all results from the algorithms executed in the previous sessions, stored in mongoDB. To enable this configuration, a specific container is prepared with the database for storing the results. In order to use it, just use the command 
+```sh
+docker-compose up database
+```
+from the directory where the docker files are (from this repo). If you use the recommended setup of docker, when you use server in docker:
+```sh
+docker-compose up galileo-server
+```
+will automaticly build up the mongoDB ready to store results and launching the main server.
+
+# 10. Troubleshooting
 
 ## Common Issues
 
@@ -431,7 +564,7 @@ Note: Local volumes may cause permission issues depending on your host and Docke
 - Check the log files for both the server and client for any error messages or warnings.
 - Use tools like `curl` or `wget` to test connectivity to the server's metrics endpoint from within the Grafana container (if using Docker).
 
-# 10. Known Issues
+# 11. Known Issues
 
 - If running outside Docker, file permissions on log and database directories may cause errors; ensure correct ownership.
 - User registration is currently only available to admin user via command line, so admin user will have access to passwords when registering a new user.
