@@ -247,7 +247,7 @@ void testCallKaufmannMalgrangeInvalidGraph() {
 
     string response_body = res.body;
     TEST_ASSERT_EQUAL_STRING(
-        "Error executing algorithm: There must be at least two valid fulfillment center nodes in the graph.",
+        "Error executing algorithm: Error: There must be at least two valid fulfillment center nodes in the graph.",
         response_body.c_str());
     TEST_ASSERT_EQUAL(422, res.status);
     // Verify that no result was saved in the mock repository
